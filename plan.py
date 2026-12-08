@@ -1,0 +1,134 @@
+#!/usr/bin/env -S python3 -B
+# vim: set et ts=2 sw=2 sts=2 cc=75 :
+"plan.py: from a handful of labels, seek (active search: find the best"
+"existing row) and treat (treatment learning: learn ranges that move a"
+"population to better rows)."
+from core import *
+import bisect
+
+the.bins = 5                    # bins per numeric x
+the.start, the.budget = 4, 45   # first random labels; all labels
+the.pool, the.check = 256, 5   # pool size; top to check
+
+def seek(tbl, rows=None):
+  rows = shuffle(rows or tbl.rows)
+  lab  = clone(tbl, rows[:the.start])
+  pool = rows[the.start:][:the.pool]
+  while True:
+    lab.rows.sort(key=lambda r: disty(lab,r))
+    if len(lab.rows) >= the.budget or not pool: return lab.rows
+    n    = int(sqrt(len(lab.rows)))
+    best = mid(clone(lab, lab.rows[:n]))
+    rest = mid(clone(lab, lab.rows[n:]))
+    pool.sort(key=lambda x: distx(lab,x,rest) - distx(lab,x,best))
+    add(lab, pool.pop())
+
+def win(tbl):
+  "Score rows on the whole table: 100 = its best row, 0 = average."
+  ys = [disty(tbl,r) for r in tbl.rows]
+  lo, mu = min(ys), mean(ys)
+  return lambda r: round(100*(1 - (disty(tbl,r) - lo)/(mu - lo + 1e-32)))
+
+def nearest(lab):
+  "Model: guess a row's y as that of its nearest labelled row."
+  return lambda r: disty(lab, min(lab.rows, key=lambda l: distx(lab,r,l)))
+
+def validate(tbl, model=nearest):
+  "Acquire labels from half the rows; model them; sort the other half"
+  "by the model's guess; label its top the.check; return the best."
+  train, test = halves(tbl)
+  lab = clone(tbl, seek(tbl, train.rows))
+  top = sorted(test, key=model(lab))[:the.check]
+  lab = clone(tbl, lab.rows + top)
+  return min(top, key=lambda r: disty(lab,r))
+
+# -------------------------------------------------------------------
+def treat(tbl, lab=None):
+  lab  = lab or tbl.rows
+  t    = clone(tbl, lab)                   
+  y    = lambda r: disty(t,r)
+  lab  = sorted(lab, key=y)
+  n    = int(len(lab)**.5)
+  best, rest = lab[:n], lab[n:]
+  B    = {at: borders(t.cols.all[at], [r[at] for r in lab])
+          for at in t.cols.x}       
+  out  = rules(contrasts(best, rest, y, B))
+  return out, lambda row, k: plan(row, out, B, k)
+
+def borders(col, xs):
+  xs = sorted(x for x in xs if x != "?") if type(col) is tuple else []
+  return xs[::max(1, len(xs)//the.bins)]
+
+def bin(borders, x):
+  if x == "?" or not borders: return x
+  return borders[max(0, bisect.bisect_right(borders, x) - 1)]
+
+def contrasts(best, rest, y, B):
+  W = {}                                    
+  for rows, others in [(best, rest), (rest, best)]:
+    mu = mid(adds(others, f=y))
+    for r in rows:
+      w = len(others) * (mu - y(r))
+      for at in B:
+        if r[at] != "?":
+          k = (at, bin(B[at], r[at]))
+          W[k] = W.get(k, 0) + w
+  return W
+
+def rules(W):
+  return sorted(((s,at,v) for (at,v),s in W.items() if s > 0),
+                key=lambda rule: -rule[0])  
+
+def plan(row, rules, B, k):
+  new, done = row[:], set()
+  for _,at,v in rules:
+    if len(done) == k: break
+    if at in done: continue
+    done.add(at)
+    if bin(B[at], new[at]) != v: new[at] = v
+  return new
+
+# -------------------------------------------------------------------
+def test_treat():
+  t = data(); y = lambda r: disty(t,r); train, test = halves(t)
+  mu, lo = mean(map(y, t.rows)), min(map(y, t.rows))
+  lab = random.sample(train.rows, min(the.budget, len(train.rows)))
+  out, plan = treat(t, lab)
+  k = 4 if len(t.cols.x) <= 11 else 8
+  alts = {}                                 # attr -> its bins, best first
+  for _,at,v in out: alts.setdefault(at, []).append(str(v))
+  for at in list(alts)[:k]:
+    print(t.cols.names[at], "=", " or ".join(alts[at]))
+  assert [s for s,_,_ in out] == sorted((s for s,_,_ in out), reverse=True)
+  for r in test:                            # plans only change x columns
+    new = plan(r,k)
+    assert len(new) == len(r)
+    assert all(new[at] == r[at] for at in t.cols.y)
+  def gain(r):
+    near = random.sample([s for s in test if s is not r],
+                         min(128, len(test)-1))
+    ref  = lambda x: y(min(near, key=lambda s: distx(t,x,s)))
+    return (ref(r) - ref(plan(r,k))) / (mu - lo + 1e-32)
+  g = mean(map(gain, random.sample(test, min(100, len(test)))))
+  print(f"win gain {g:.2f}  (k={k}, labels={len(lab)})")
+
+def test_seek():
+  "Win of validate's pick vs best of as many random labels, 20 repeats."
+  t = data(); w = win(t); n = the.budget + the.check
+  ours = sorted(w(validate(t)) for _ in range(20))
+  rand = sorted(w(max(random.sample(t.rows, n), key=w)) for _ in range(20))
+  print(f"win: validate {ours[10]}, random {rand[10]}",
+        f" (medians; {n} labels, {len(t.rows)} rows)")
+  assert max(map(w, t.rows)) == 100
+  assert len(seek(t)) == the.budget
+
+def test_lab():
+  "The labels, best first: y as seek saw it (from the labels"
+  "only), then y from the whole table, and the row."
+  t = data(); lab = seek(t); ys = clone(t, lab)
+  print("lab y", "all y", *t.cols.names, sep="\t")
+  showends(lab, lambda r: [round(disty(ys,r),2), round(disty(t,r),2)])
+  assert len(set(map(id, lab))) == len(lab) == the.budget
+  assert [disty(ys,r) for r in lab] == sorted(disty(ys,r) for r in lab)
+
+if __name__ == "__main__": cli(sys.argv[1:], globals())

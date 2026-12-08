@@ -1,0 +1,118 @@
+#!/usr/bin/env -S python3 -B
+# vim: set et ts=2 sw=2 sts=2 cc=75 :
+"core_eg.py: tests for core.py. Each test asserts something."
+from core import *
+
+def close(a, b, eps=1e-6): return abs(a - b) < eps
+
+def test_the():
+  print(the); assert type(the.p) is int and the.file
+
+def test_csv():
+  rows = list(csv(the.file)); n = len(rows[0])
+  print(len(rows)-1, "rows;", "header", rows[0])
+  assert len(rows) > 1 and all(len(r) == n for r in rows)
+
+def test_num():
+  xs  = [random.gauss(10, 2) for _ in range(1000)]
+  num = adds(xs); mu = sum(xs)/len(xs)
+  sd  = (sum((x-mu)**2 for x in xs)/(len(xs)-1))**.5
+  print(f"mid {mid(num):.3f} div {div(num):.3f}")
+  assert close(mid(num), mu) and close(div(num), sd)
+
+def test_sym():
+  sym = adds("aabbbc", Sym())
+  print(sym, mid(sym), round(div(sym),3))
+  assert mid(sym) == "b" and close(div(adds("aabb", Sym())), 1)
+
+def test_fold():
+  "Adding two halves = adding all; taking a half from all = the other."
+  for xs,mk in [([random.random() for _ in range(100)], Num),
+                (random.choices("abcd", k=100), Sym)]:
+    a, b, ab = adds(xs[:30], mk()), adds(xs[30:], mk()), adds(xs, mk())
+    for x,y in [(fold(a,b), ab), (fold(ab,b,-1), a)]:
+      if mk is Sym: assert x == y
+      else: assert all(close(u,v) for u,v in zip(x,y))
+  print("ok")
+
+def test_norm():
+  num = adds(range(100)); vs = [norm(num, x) for x in range(100)]
+  print(round(vs[0],3), round(vs[50],3), round(vs[-1],3))
+  assert all(0 <= v <= 1 for v in vs) and vs == sorted(vs)
+
+def test_clone():
+  t = data(); c = clone(t, t.rows)
+  assert c.cols.names == t.cols.names and len(c.rows) == len(t.rows)
+  assert all(close(a,b) for a,b in zip(mid(c), mid(t))
+             if type(a) is float)
+  print("ok")
+
+def test_shuffle():
+  xs = list(range(20)); ys = shuffle(xs)
+  print(ys)
+  assert xs == list(range(20)) and sorted(ys) == xs
+
+def test_halves():
+  t = data(); a, b = halves(t)               # a table, then rows
+  print(len(a.rows), len(b))
+  assert len(a.rows) + len(b) == len(t.rows)
+  assert not set(map(id, a.rows)) & set(map(id, b))
+
+def test_disty():
+  t = data(); y = lambda r: disty(t,r); rs = sorted(t.rows, key=y)
+  print("score", *t.cols.names, sep="\t")
+  showends(rs, lambda r: [round(y(r),2)])
+  assert all(0 <= y(r) <= 1 for r in t.rows)
+
+def test_distx():
+  "Metric space, on rows with no '?': d(a,a)=0, symmetric, in [0,1],"
+  "and the triangle inequality."
+  t  = data(); d = lambda a,b: distx(t,a,b)
+  rs = [r for r in t.rows if "?" not in r]
+  for _ in range(1000):
+    a, b, c = random.sample(rs, 3)
+    assert d(a,a) == 0 and close(d(a,b), d(b,a)) and 0 <= d(a,b) <= 1
+    assert d(a,c) <= d(a,b) + d(b,c) + 1e-9
+  print("1000 triples ok")
+
+def test_stats():
+  "Same: two samples of one distribution. Not same: shifted by 1 sd."
+  xs = [random.gauss(10, 1) for _ in range(200)]
+  ys = [random.gauss(10, 1) for _ in range(200)]
+  zs = [random.gauss(11, 1) for _ in range(200)]
+  xs, ys, zs = sorted(xs), sorted(ys), sorted(zs)   # cliffs, ks need it
+  print(f"cliffs {cliffs(xs,ys):.2f} {cliffs(xs,zs):.2f}",
+        f"ks {ks(xs,ys):.2f} {ks(xs,zs):.2f}")
+  assert same(xs, ys) and not same(xs, zs) and cliffs(xs, xs) == 0
+  assert same(xs, [x + .005 for x in zs], eps=2)   # close enough: same
+
+def test_abcd():
+  pairs = [("y","y")]*6 + [("n","y")]*2 + [("y","n")]*1 + [("n","n")]*11
+  r = abcd(pairs)["y"]                     # (got, want)
+  print(r)
+  assert (r.tp, r.fn, r.fp, r.tn) == (6, 2, 1, 11)
+  assert close(r.pd, .75) and close(r.pf, 1/12) and close(r.acc, .85)
+  assert close(r.prec, 6/7) and close(abcd(pairs)["n"].pd, 11/12)
+
+def test_auc():
+  print(auc([]), auc([(0,1)]), auc([(.2,.6)]))
+  assert auc([]) == .5 and auc([(0,1)]) == 1 and close(auc([(.2,.6)]), .7)
+
+def test_xval():
+  rows = list(range(10)); folds = list(xval(rows))
+  print(len(folds), folds[0])
+  assert len(folds) == 25
+  for train,test in folds: assert sorted(train + test) == rows
+
+def test_report():
+  "The report pattern, on made-up numbers: 'fast' and 'fast2' are equally"
+  "good; 'slow' is worse. Bigger is better."
+  def each():                              # yield (data, {rx: nums})
+    for data in ["d1", "d2", "d3"]:
+      yield data, {"slow":  [random.gauss(5, 1)  for _ in range(20)],
+                   "fast":  [random.gauss(10, 1) for _ in range(20)],
+                   "fast2": [random.gauss(10, 1) for _ in range(20)]}
+  wins = report(each)                      # % of data where rx was 1st
+  assert wins["slow"] == 0 and max(wins.values()) == 100
+
+if __name__ == "__main__": cli(sys.argv[1:], globals())
