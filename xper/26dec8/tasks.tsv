@@ -1,0 +1,31 @@
+table	n	skill	ask
+cars	1	remember	From 400 cars, find unusually great buys
+cars	2	guess	Guess the fuel use before we see the sticker
+cars	3	certify	Say when "better" is real, and when it is noise
+cars	4	flow	Decide on the spot as cars arrive one at a time
+cars	5	blame	Say why the bad cars are slow, or thirsty
+cars	6	justify	Justify any verdict to a skeptical buyer
+cars	7	choose	Find the best car, test-driving very few
+cars	8	fix	Find the cheapest change that fixes this car
+cars	9	spot	Spot a strange car: a typo, or a scam
+cars	10	race	Race our skills against the field's best
+dbms	1	remember	From 800+ configs, find the unusually green ones
+dbms	2	guess	Guess the energy bill before running the benchmark
+dbms	3	certify	Say when "faster" is real, and when it is noise
+dbms	4	flow	Judge configs as benchmark results stream in
+dbms	5	blame	Say why the slow configs burn so much cpu
+dbms	6	justify	Justify a recommended config to a skeptical admin
+dbms	7	choose	Find the best config, benchmarking very few
+dbms	8	fix	Find the smallest settings change that fixes a slow box
+dbms	9	spot	Spot a benchmark run that looks like a glitch
+dbms	10	race	Race our tuner against the field's best
+projects	1	remember	From 93 past projects, find the unusually productive
+projects	2	guess	Guess effort and defects before the project starts
+projects	3	certify	Say when one practice really beats another
+projects	4	flow	Assess new project proposals as they arrive
+projects	5	blame	Say why the troubled projects blew their budgets
+projects	6	justify	Justify an estimate to a skeptical manager
+projects	7	choose	Find project settings giving most code for least pain
+projects	8	fix	Find the cheapest process change rescuing a risky project
+projects	9	spot	Spot a project record that is a typo, or a lie
+projects	10	race	Race our estimator against the field's best

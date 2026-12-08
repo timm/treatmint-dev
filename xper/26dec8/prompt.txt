@@ -1,0 +1,28 @@
+You are extending camber, a terse Python toolkit in the current directory.
+Library files: core.py tree.py plan.py knn.py bayes.py opt.py (tests in
+core_eg.py). Follow their style: 2-space indent, lines <= 75 chars,
+`SimpleNamespace as o`, settings in `the`, polymorphism via `match`,
+`test_xxx()` functions (no args, at least one assert) run from the CLI
+as `-xxx` via `cli(sys.argv[1:], globals())`.
+
+Domain: {table}. Data: {data}
+Task {n} ({skill}): "{ask}"
+
+Do this:
+1. Add code for this task to {table}.py (create it if missing). Reuse
+   anything already in this directory, including code that earlier tasks
+   added to {table}.py; refactor it if that helps.
+2. Give the task an eval procedure that scores how well it is done, and
+   at least two implementation options.
+3. In {table}_eg.py add `test_{skill}()` that races the options with
+   `report` from core.py (repeat each option enough to be fair) and
+   asserts something real.
+4. Run `pypy3 -B {table}_eg.py -{skill}` (or python3) until it passes.
+
+Label limit: each method may look at no more than {labels} goal (y)
+values per run (x values are free). Set `the.labels = {labels}` and have
+the test check the limit holds.
+
+Rules: work only inside this directory (you may read the data file). No
+web. Do not ask questions; decide and proceed. End with one line naming
+the winning option.
