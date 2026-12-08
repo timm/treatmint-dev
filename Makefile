@@ -14,7 +14,8 @@ MAKEFLAGS += --no-print-directory
 .SILENT:
 export Tmp ?= $(HOME)/tmp/camber
 it ?= core.py
-Py := core.py core_eg.py tree.py plan.py knn.py # in pdf order
+Py := core.py core_eg.py tree.py plan.py knn.py bayes.py opt.py \
+      skills.py skills_eg.py cars.py dbms.py projects.py # pdf order
 
 help: ## show help
 	gawk "$$(sed -nE 's/^#help: ?//p' Makefile)" $(MAKEFILE_LIST)

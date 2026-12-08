@@ -4,13 +4,26 @@
 "existing row) and treat (treatment learning: learn ranges that move a"
 "population to better rows)."
 from core import *
+from bayes import likes
 import bisect
 
 the.bins = 5                    # bins per numeric x
 the.start, the.budget = 4, 45   # first random labels; all labels
 the.pool, the.check = 256, 5   # pool size; top to check
 
-def seek(tbl, rows=None):
+def centroid(lab, best, rest):
+  "Acquire: nearer best's centroid, further from rest's, is better."
+  b, r = mid(best), mid(rest)
+  return lambda x: distx(lab,x,r) - distx(lab,x,b)
+
+def bayesian(lab, best, rest):
+  "Acquire: likelier under best than under rest is better."
+  n = len(lab.rows)
+  return lambda x: likes(best,x,n,2) - likes(rest,x,n,2)
+
+def seek(tbl, rows=None, acquire=centroid):
+  "Active search: label the.start rows, then, until the.budget, the"
+  "pool row acquire likes most. Returns labels, best first."
   rows = shuffle(rows or tbl.rows)
   lab  = clone(tbl, rows[:the.start])
   pool = rows[the.start:][:the.pool]
@@ -18,9 +31,8 @@ def seek(tbl, rows=None):
     lab.rows.sort(key=lambda r: disty(lab,r))
     if len(lab.rows) >= the.budget or not pool: return lab.rows
     n    = int(sqrt(len(lab.rows)))
-    best = mid(clone(lab, lab.rows[:n]))
-    rest = mid(clone(lab, lab.rows[n:]))
-    pool.sort(key=lambda x: distx(lab,x,rest) - distx(lab,x,best))
+    best, rest = clone(lab, lab.rows[:n]), clone(lab, lab.rows[n:])
+    pool.sort(key=acquire(lab, best, rest))
     add(lab, pool.pop())
 
 def win(tbl):
