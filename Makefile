@@ -73,6 +73,7 @@ $(Tmp)/micro/settings.json: Makefile | $(Tmp)
 #bashrc: Here=$PWD                                # make sh starts here
 #bashrc: export HISTFILE=$Tmp/bash_history
 #bashrc: export HISTCONTROL=ignoredups
+#bashrc: export PYTHONDONTWRITEBYTECODE=1            # no __pycache__
 #bashrc: export EDITOR="nvim --clean -u $Tmp/init.lua -i $Tmp/shada"
 #bashrc: alias ls="ls -G"
 #bashrc: alias gs="git status -sb"
