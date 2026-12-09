@@ -1,4 +1,4 @@
-# Reuse pilot, 26dec8: car yard, order 1→10, camber, 32-label limit, 3 runs
+# Reuse pilot, 26dec8: car yard, order 1→10, treatmint (then "camber"), 32-label limit, 3 runs
 
 **Question:** does code written by earlier tasks make later tasks cheaper?
 

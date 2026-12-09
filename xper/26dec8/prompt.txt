@@ -1,4 +1,4 @@
-You are extending camber, a terse Python toolkit in the current directory.
+You are extending treatmint, a terse Python toolkit in the current directory.
 Library files: core.py tree.py plan.py knn.py bayes.py opt.py (tests in
 core_eg.py). Follow their style: 2-space indent, lines <= 75 chars,
 `SimpleNamespace as o`, settings in `the`, polymorphism via `match`,

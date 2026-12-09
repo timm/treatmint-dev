@@ -31,7 +31,7 @@ def main(run, table, order, labels, bg):
   box = f"{SBOX}/{run}"; logs = f"{HERE}/logs/{run}"
   shutil.rmtree(box, ignore_errors=True); os.makedirs(box)
   os.makedirs(logs, exist_ok=True)
-  if bg == "camber":
+  if bg == "treatmint":
     for f in LIBS: shutil.copy(f"{SRC}/{f}", box)
   sh(["git", "init", "-q"], box)
   sh(["git", "add", "-A"], box); sh(["git","commit","-qm","base",
