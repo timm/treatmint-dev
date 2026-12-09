@@ -1,7 +1,6 @@
 #!/usr/bin/env -S python3 -B
 # vim: set et ts=2 sw=2 sts=2 cc=75 :
-"bayes.py: naive Bayes (from EZR, Menzies et al. 2026). No fit step:"
-"a table's column summaries, kept current by add, are the model."
+"bayes.py: naive Bayes (EZR). No fit: column summaries are the model."
 from core import *
 
 the.k, the.m = 1, 2             # Bayes smoothing: sym values; priors
@@ -38,5 +37,14 @@ def test_nb():
     base = mean(most == r[at] for r in test)
     print(f"{f:9} accuracy {acc:.2f} (always '{most}' {base:.2f})")
     assert acc > base
+
+def test_nbmk():
+  "m,k in 1..3, 10 data sets, 5x5 xval; rank accuracy."
+  def one(t, train, test):
+    for m in [1,2,3]:
+      for k in [1,2,3]:
+        the.m, the.k = m, k
+        yield f"m{m}k{k}", acc(t, test, nb(t, train))
+  assert max(xrank(one).values()) > 0
 
 if __name__ == "__main__": cli(sys.argv[1:], globals())

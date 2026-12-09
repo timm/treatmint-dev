@@ -1,8 +1,6 @@
 #!/usr/bin/env -S python3 -B
 # vim: set et ts=2 sw=2 sts=2 cc=75 :
-"plan.py: from a handful of labels, seek (active search: find the best"
-"existing row) and treat (treatment learning: learn ranges that move a"
-"population to better rows)."
+"plan.py: seek (find best row in few labels) and treat (learn ranges)."
 from core import *
 from bayes import likes
 import bisect
@@ -22,8 +20,7 @@ def bayesian(lab, best, rest):
   return lambda x: likes(best,x,n,2) - likes(rest,x,n,2)
 
 def seek(tbl, rows=None, acquire=centroid):
-  "Active search: label the.start rows, then, until the.budget, the"
-  "pool row acquire likes most. Returns labels, best first."
+  "Active search: the.start labels, then acquire's picks; best first."
   rows = shuffle(rows or tbl.rows)
   lab  = clone(tbl, rows[:the.start])
   pool = rows[the.start:][:the.pool]
@@ -46,8 +43,7 @@ def nearest(lab):
   return lambda r: disty(lab, min(lab.rows, key=lambda l: distx(lab,r,l)))
 
 def validate(tbl, model=nearest):
-  "Acquire labels from half the rows; model them; sort the other half"
-  "by the model's guess; label its top the.check; return the best."
+  "Label half; model; label top the.check of other half; return best."
   train, test = halves(tbl)
   lab = clone(tbl, seek(tbl, train.rows))
   top = sorted(test, key=model(lab))[:the.check]
@@ -135,8 +131,7 @@ def test_seek():
   assert len(seek(t)) == the.budget
 
 def test_lab():
-  "The labels, best first: y as seek saw it (from the labels"
-  "only), then y from the whole table, and the row."
+  "Labels best first: y seen by seek, y from whole table, the row."
   t = data(); lab = seek(t); ys = clone(t, lab)
   print("lab y", "all y", *t.cols.names, sep="\t")
   showends(lab, lambda r: [round(disty(ys,r),2), round(disty(t,r),2)])

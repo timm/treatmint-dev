@@ -24,6 +24,9 @@ def csv(f):
 
 def data(f=None): return TbL(csv(f or the.file))
 
+CLASSIFY10 = ["iris", "column3C", "ecoli", "dermatology", "colic",
+              "vote", "soybean", "credit.a", "breast.w", "diabetes"]
+
 def mean(xs): xs = list(xs); return sum(xs) / len(xs)
 
 def shuffle(xs): xs = xs[:]; random.shuffle(xs); return xs  # a copy
@@ -130,15 +133,13 @@ def cliffs(xs, ys):
   return abs(gt - lt) / (len(xs) * m)
 
 def ks(xs, ys):
-  "Kolmogorov-Smirnov: biggest CDF gap, over its 95% critical value"
-  "(so > the.ks means different). xs, ys sorted."
+  "KS: biggest CDF gap / 95% critical value (> the.ks: differ). Sorted."
   n, m = len(xs), len(ys)
   gap = lambda v: abs(bisect_right(xs,v)/n - bisect_right(ys,v)/m)
   return max(map(gap, xs + ys)) / sqrt((n + m) / (n * m))
 
 def same(xs, ys, eps=None):
-  "Indistinguishable: means within eps (a hard-wired 'too small to"
-  "matter'), or small effect (Cliff's) and same shape (KS)."
+  "Same if means within eps, or small Cliff's effect and KS alike."
   eps = the.eps if eps is None else eps
   if abs(mid(adds(xs)) - mid(adds(ys))) <= eps: return True
   xs, ys = sorted(xs), sorted(ys)          # cliffs and ks need sorted
@@ -150,14 +151,9 @@ def firsts(d, more=True, eps=None):
   return {rx for rx in d if same(d[rx], d[best], eps)}
 
 def report(each, more=True, f=lambda x: f"{x:.3g}", eps=None, w=4):
-  "each() yields (data, {rx: nums}). As each arrives, print its line:"
-  "every rx's mean (formatted by f), '!' if ranked 1st. Each column is"
-  "as wide as its rx's name, but at least w."
-  "Rxs, in order, come from the first data's dict: columns follow the"
-  "order results were added. At the end, print and return the % of"
-  "data where each rx was 1st. eps: see same."
+  "Print each (data,{rx:nums}) line, '!' on 1sts; return % 1st per rx."
   out = lambda cells, txt: print(*[f"{s:>{max(w, len(rx))}}" +
-                                   ("!" if top else ",")
+                                   ("!," if top else " ,")
                                    for rx,(s,top) in zip(rxs, cells)],
                                  txt, flush=True)
   rxs, wins, n = None, {}, 0
@@ -200,6 +196,33 @@ def xval(rows, m=5, n=5):
     for i in range(n):
       yield [r for j,r in enumerate(rs) if j % n != i], rs[i::n]
 
+def acc(t, rows, guess):
+  "Fraction of rows where guess(row) matches t's '!' column."
+  at = t.cols.klass; return mean(guess(r) == r[at] for r in rows)
+
+def csvs(fs, dir="classify"):
+  "(name, table) per moot data set in fs, each loaded when needed."
+  for f in fs: yield f.split("/")[-1], data(f"~/gits/moot/{dir}/{f}.csv")
+
+def rank(one, datas, more=True, f=lambda x: f"{x:.3g}", eps=None):
+  "Rank rxs per (name,x) in datas, via one(x) -> (rx,score)s. Keeps `the`."
+  old = dict(vars(the))
+  def each():
+    for name, x in datas:
+      got = {}
+      for rx, s in one(x): got.setdefault(rx, []).append(s)
+      yield name, got
+  try: return report(each, more, f, eps)
+  finally: vars(the).update(old)
+
+def xrank(one, fs=CLASSIFY10, rows=None, f=lambda x: f"{100*x:.0f}",
+          **kw):
+  "rank csvs(fs), 5x5 xval of rows(t); one(t,train,test) -> (rx,score)s."
+  def cv(t):
+    for train, test in xval(rows(t) if rows else t.rows):
+      yield from one(t, train, test)
+  return rank(cv, csvs(fs), f=f, **kw)
+
 def showends(rows, cells, n=3):
   "Print the first and last n rows, each after cells(row); '...' between."
   for r in rows[:n] + ["..."] + rows[-n:]:
@@ -211,9 +234,7 @@ def halves(t):
 
 # -------------------------------------------------------------------
 def test_all():
-  "Run every test in the module run from the command line (so"
-  "./core_eg.py -all runs core_eg's tests); reseed before each;"
-  "on error, show the trace."
+  "Run this module's tests (reseeding each); on error, show the trace."
   bad = 0
   for k,fn in list(vars(sys.modules["__main__"]).items()):
     if k.startswith("test_") and k != "test_all":

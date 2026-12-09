@@ -1,15 +1,16 @@
 #!/usr/bin/env -S python3 -B
 # vim: set et ts=2 sw=2 sts=2 cc=75 :
-"tree.py: classification and regression trees, cut at medians."
+"tree.py: classification and regression trees, cut at quantiles."
 from core import *
 
 the.leaf = 12                   # no node splits below 2*leaf rows
+the.bins = 2                    # numeric cuts at each 1/bins quantile
 
-def classify(tbl):
+def classifier(tbl):
   at = tbl.cols.klass
   return Tree(tbl, y=lambda r: r[at], mk=Sym)
 
-def regression(tbl, y=None):
+def regressor(tbl, y=None):
   at = tbl.cols.klass
   if y is None and at is not None: y = lambda r: r[at]
   return Tree(tbl, y=y)
@@ -25,11 +26,13 @@ def cuts(col, at, rows, y, total, mk=Num):
       if (v := r[at]) != "?": has[v] = add(has.get(v) or mk(), y(r))
     for v in sorted(has, key=str):
       yield (at,v,True), has[v], fold(total,has[v],-1)
-  elif xs := sorted(r[at] for r in rows if r[at] != "?"):  # Num: median
-    med = next((x for x in xs[len(xs)//2:] if x > xs[0]), xs[0])
-    yes = adds((r for r in rows if (x := r[at]) != "?" and x < med),
-               mk(), f=y)
-    yield (at,med,False), yes, fold(total, yes, -1)
+  elif xs := sorted(r[at] for r in rows if r[at] != "?"):  # Num
+    q = lambda i: next((x for x in xs[len(xs)*i//the.bins:]
+                        if x > xs[0]), xs[0])  # quantile, or next bigger
+    for c in sorted({q(i) for i in range(1, the.bins)}):
+      yes = adds((r for r in rows if (x := r[at]) != "?" and x < c),
+                 mk(), f=y)
+      yield (at,c,False), yes, fold(total, yes, -1)
 
 def selects(cut,row):
   at,v,sym = cut; x = row[at]
@@ -96,11 +99,10 @@ def test_tree():
   leaves = lambda n: [n] if not n.cut else leaves(n.yes) + leaves(n.no)
   assert T.n == len(t.rows) == sum(n.n for n in leaves(T))
 
-def test_classify():
-  "On iris. On its training rows, leaf majorities never lose to the one"
-  "majority over all rows."
+def test_classifier():
+  "On iris training rows, leaf majorities never lose to one majority."
   t = data("~/gits/moot/classify/iris.csv"); y, _ = target(t)
-  T, train, test = fit(t, classify, y)
+  T, train, test = fit(t, classifier, y)
   most  = mid(adds(map(y, train), Sym()))
   guess = lambda r: mid(leaf(T,r).y)
   acc   = lambda rows, f: mean(f(r) == y(r) for r in rows)
@@ -108,16 +110,24 @@ def test_classify():
         f" (always '{most}': {acc(test, lambda r: most):.3f})")
   assert acc(train, guess) >= acc(train, lambda r: most)
 
-def test_regression():
-  "On cpu. On its training rows, leaf means never lose (squared error)"
-  "to the one mean over all rows."
+def test_regressor():
+  "On cpu training rows, leaf means never lose (sq error) to one mean."
   t = data("~/gits/moot/regression/cpu.csv"); y, _ = target(t)
-  T, train, test = fit(t, regression, y)
+  T, train, test = fit(t, regressor, y)
   mu   = mean(map(y, train))
   err  = mean(abs(mid(leaf(T,r).y) - y(r)) for r in test)
   base = mean(abs(mu - y(r)) for r in test)
   print(f"mae {err:.3f}  (always mean {base:.3f}; ratio {err/base:.2f})")
   sq = lambda f: mean((f(r) - y(r))**2 for r in train)
   assert sq(lambda r: mid(leaf(T,r).y)) <= sq(lambda r: mu) + 1e-9
+
+def test_leafbins():
+  "leaf x bins, 10 data sets, 5x5 xval; rank accuracy."
+  def one(t, train, test):
+    for n in [4,12,24]:
+      for b in [2,4,8]:
+        the.leaf, the.bins = n, b; T = classifier(clone(t, train))
+        yield f"l{n}b{b}", acc(t, test, lambda r: mid(leaf(T,r).y))
+  assert max(xrank(one).values()) > 0
 
 if __name__ == "__main__": cli(sys.argv[1:], globals())

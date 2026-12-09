@@ -1,10 +1,6 @@
 #!/usr/bin/env -S python3 -B
 # vim: set et ts=2 sw=2 sts=2 cc=75 :
-"skills.py: the ten skills of the uproj.md task tables (remember, guess,"
-"certify, flow, blame, justify, choose, fix, spot, race). Each skill has"
-"an eval procedure, eval(t, option) -> score in 0..100ish, and options"
-"(other ways to do it). skills_eg.py races the options; .best is the"
-"winner. The domain files (cars, dbms, projects) just name the asks."
+"skills.py: ten skills, each an eval(t, option) and its options."
 from core import *
 from tree import Tree, leaf, cuts, selects
 from plan import seek, bayesian, win, treat
@@ -54,8 +50,7 @@ def meang(train, y):
 
 # --- certify: say when "better" is real ----------------------------
 def certify(t, m):
-  "100 * how often m is right: two samples of y, alike or shifted"
-  "by sd/2."
+  "100 * how often m is right on two y samples, alike or sd/2 apart."
   ys = [disty(t,r) for r in t.rows]; sd = div(adds(ys)); hits = []
   for diff in [False]*10 + [True]*10:
     a = random.sample(ys, 20)
@@ -69,8 +64,7 @@ def flow(t, m):
   y = Y(t); return win(t)(m(shuffle(t.rows)[:100], y))
 
 def look(frac):
-  "Secretary rule: watch frac of the stream, then take the first row"
-  "better than all watched."
+  "Secretary rule: watch frac, then take first row beating all watched."
   def f(rows, y):
     n = max(1, int(frac(len(rows))))
     lo = min(map(y, rows[:n]))
@@ -114,8 +108,7 @@ def worst_leaf(train, y):
 
 # --- justify: short, faithful explanations -------------------------
 def shallow(frac):
-  "Tree whose leaves hold at least frac of the rows (smaller=shorter"
-  "explanations), scored like guess."
+  "Tree, leaves >= frac of rows (smaller=shorter), scored like guess."
   def learn(train, y):
     keep, the.leaf = the.leaf, max(2, int(frac * len(train.rows)))
     try: return treeg(train, y)
@@ -129,8 +122,7 @@ def choose(t, m):
 
 # --- fix: the change that most improves a row ----------------------
 def fix(t, m):
-  "100 * mean gain over 30 held-out rows: (y(r) - y(fixed r)) / (mu -"
-  "lo), y of a row = y of its nearest held-out neighbour."
+  "100 * mean (y(r)-y(fix r))/(mu-lo), 30 held-out rows, y via nearest."
   y = Y(t); train, test = halves(t)
   lab = random.sample(train.rows, min(the.budget, len(train.rows)))
   f = m(t, lab, y); ys = list(map(y, t.rows))
@@ -156,8 +148,7 @@ def copy_better(t, lab, y):
 
 # --- spot: find the typos and the scams ----------------------------
 def spot(t, m):
-  "100 * share of 10 corrupted rows (one x * 10, or 'zz') in m's 10"
-  "oddest, among 200 rows."
+  "100 * share of 10 corrupted rows in m's 10 oddest, of 200 rows."
   rows = [r[:] for r in shuffle(t.rows)[:200]]; bad = rows[:10]
   for r in bad:
     at = random.choice([a for a in t.cols.x if r[a] != "?"])
@@ -189,47 +180,65 @@ def opt(run):
 
 # -------------------------------------------------------------------
 SKILLS = dict(
+  # find the unusually great rows
   remember = Skill(True, remember, "sorted",
     sorted = lambda t: sorted(t.rows, key=Y(t)),     # every label
     seek   = lambda t: seek(t),                      # the.budget labels
     tree   = tree_rank,                              # those + a model
     random = lambda t: shuffle(t.rows)),
+
+  # predict y for unseen rows
   guess = Skill(False, guess, "tree",
     tree = treeg, nn1 = knng(1,"u"), tri4 = knng(4,"t"), mean = meang),
+
+  # say when "better" is real
   certify = Skill(True, certify, "ks",
     same   = same,
     cliffs = lambda a,b: cliffs(a,b) <= the.cliffs,
     ks     = lambda a,b: ks(a,b) <= the.ks,
     eps    = lambda a,b: abs(mean(a) - mean(b)) <= the.eps),
+
+  # decide on the spot, as rows stream in
   flow = Skill(True, flow, "e",
     e    = look(lambda n: n/math.e),                 # 37% rule
     sqrt = look(lambda n: sqrt(n)),
     sd   = below_sd,
     first = lambda rows, y: rows[0]),
+
+  # why are the bad rows bad?
   blame = Skill(True, blame, "leaf",
     cut = worst_cut, leaf = worst_leaf,
     random = lambda train, y: lambda r: random.random() < .3),
+
+  # short, faithful explanations
   justify = Skill(False, guess, "n/32",
     **{"n/4": shallow(1/4), "n/8": shallow(1/8), "n/16": shallow(1/16),
        "n/32": shallow(1/32)}),
+
+  # find the best, labelling few
   choose = Skill(True, choose, "bayes",
     seek   = lambda t: seek(t),
     bayes  = lambda t: seek(t, acquire=bayesian),
     random = lambda t: random.sample(t.rows, the.budget)),
+
+  # the change that most improves a row
   fix = Skill(True, fix, "treat4",
     treat1 = treatk(1), treat4 = treatk(4), copy = copy_better,
     none   = lambda t, lab, y: lambda r: r),
+
+  # find the typos and the scams
   spot = Skill(True, spot, "nb",
     knn = far_knn, mid = far_mid, nb = unlikely,
     random = lambda t: lambda r: random.random()),
+
+  # our chooser against the field
   race = Skill(True, race, "seek",
     seek  = lambda t, known, rest: seek(t, rest)[0],
     sa    = opt(sa), ls = opt(ls), de = opt(de),
     known = lambda t, known, rest: min(known.rows, key=Y(known))))
 
 def asks(asks, repeats=5):
-  "For a domain's ten asks (in SKILLS order): ask, skill, best option,"
-  "and its mean score over repeats (v = smaller is better)."
+  "Per ask: skill, best option, mean score over repeats (v=smaller)."
   t = data()
   for ask,(name,s) in zip(asks, SKILLS.items()):
     score = mean(s.eval(t, s.opts[s.best]) for _ in range(repeats))

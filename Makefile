@@ -32,9 +32,9 @@ vi: $(Tmp)/init.lua ## edit $(it) in nvim (make vi it=F)
 mi: $(Tmp)/micro/settings.json ## edit $(it) in micro (make mi it=F)
 	micro -config-dir $(Tmp)/micro $(it)
 
-pdf: ~/tmp/treatmint.pdf ## pretty print all $(Py) to ~/tmp/treatmint.pdf
+pdf: ~/tmp/all.pdf ## pretty print all $(Py) to ~/tmp/all.pdf
 
-~/tmp/treatmint.pdf: $(Py) Makefile
+~/tmp/all.pdf: $(Py) Makefile
 	$(call a2pdf,$(Py))
 
 ~/tmp/%.pdf : %.py Makefile ## one .py ==> 3-column pdf
@@ -42,7 +42,8 @@ pdf: ~/tmp/treatmint.pdf ## pretty print all $(Py) to ~/tmp/treatmint.pdf
 
 a2pdf = mkdir -p ~/tmp; echo "pdf-ing $@ ... "; \
 	a2ps -Br --quiet --landscape --chars-per-line=80 --line-numbers=1 \
-	     --borders=no --pro=color --columns=3 -M letter -o - $(1) \
+	     --borders=no --pro=color --columns=3 -M letter --file-align=sheet \
+	     -o - $(1) \
 	     | ps2pdf - $@; open $@
 
 # generated configs: copied out of the comments below, and rebuilt

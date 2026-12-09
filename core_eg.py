@@ -65,8 +65,7 @@ def test_disty():
   assert all(0 <= y(r) <= 1 for r in t.rows)
 
 def test_distx():
-  "Metric space, on rows with no '?': d(a,a)=0, symmetric, in [0,1],"
-  "and the triangle inequality."
+  "Metric: d(a,a)=0, symmetric, in [0,1], triangle inequality (no '?')."
   t  = data(); d = lambda a,b: distx(t,a,b)
   rs = [r for r in t.rows if "?" not in r]
   for _ in range(1000):
@@ -105,8 +104,7 @@ def test_xval():
   for train,test in folds: assert sorted(train + test) == rows
 
 def test_report():
-  "The report pattern, on made-up numbers: 'fast' and 'fast2' are equally"
-  "good; 'slow' is worse. Bigger is better."
+  "report on made-up numbers: fast = fast2 > slow (bigger is better)."
   def each():                              # yield (data, {rx: nums})
     for data in ["d1", "d2", "d3"]:
       yield data, {"slow":  [random.gauss(5, 1)  for _ in range(20)],
@@ -114,5 +112,14 @@ def test_report():
                    "fast2": [random.gauss(10, 1) for _ in range(20)]}
   wins = report(each)                      # % of data where rx was 1st
   assert wins["slow"] == 0 and max(wins.values()) == 100
+
+def test_rank():
+  "rank: one(x) yields (rx, score)s; here x is a mean to sample around."
+  def one(mu):
+    for _ in range(20):
+      yield "slow", random.gauss(mu, 1)
+      yield "fast", random.gauss(mu + 5, 1)
+  wins = rank(one, [("d1", 5), ("d2", 10)])
+  assert wins == {"slow": 0, "fast": 100}
 
 if __name__ == "__main__": cli(sys.argv[1:], globals())
