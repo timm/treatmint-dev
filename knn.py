@@ -1,6 +1,9 @@
 #!/usr/bin/env -S python3 -B
 # vim: set et ts=2 sw=2 sts=2 cc=75 :
-"knn.py: k-nearest neighbours, with kernels, for numbers and classes."
+"""
+knn.py : treatmint's k-nearest neighbours, with kernels
+(c) 2026 Tim Menzies <timm@ieee.org>, MIT license
+"""
 from core import *
 
 KERNELS = dict(                 # weight of a neighbour d away; h = cut-off
@@ -23,6 +26,7 @@ def vote(near, k, kernel):
   return max(tally, key=tally.get)
 
 def test_knn():
+  "knn: kernel-weighted means of the k nearest numbers."
   near = [(0.1, 10), (0.2, 20), (0.4, 40)]
   for kern,fn in KERNELS.items():
     print(kern, [round(knn(near, k, fn), 2) for k in [1,2]])

@@ -1,11 +1,17 @@
 #!/usr/bin/env -S python3 -B
 # vim: set et ts=2 sw=2 sts=2 cc=75 :
-"opt.py: minimize an oracle over rows: sa and ls (one (1+1) loop), de."
+"""
+opt.py : treatmint's optimizers that minimize an oracle: sa, ls, de
+(c) 2026 Tim Menzies <timm@ieee.org>, MIT license
+
+Options:
+  evals=1000       oracle calls per optimizer run
+  known=50         labelled rows behind the oracle
+"""
 from core import *
 from random import random as rand, sample as any, choice as one
 
-the.evals = 1000                # oracle calls per optimizer run
-the.known = 50                  # labelled rows behind the oracle
+the = settings(__doc__)
 
 def pick(col, v=None):
   "A value like col's: Sym by frequency; Num near v, within mean +- 3sd."
@@ -100,6 +106,7 @@ def oracle(known):
 
 # -------------------------------------------------------------------
 def test_pick():
+  "pick: Num picks stay within mean +- 3 sd; Sym by frequency."
   num, sym = adds(range(100)), adds("aaab", Sym())
   ns = [pick(num, 50) for _ in range(500)]
   ss = [pick(sym) for _ in range(500)]

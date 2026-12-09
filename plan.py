@@ -1,13 +1,21 @@
 #!/usr/bin/env -S python3 -B
 # vim: set et ts=2 sw=2 sts=2 cc=75 :
-"plan.py: seek (find best row in few labels) and treat (learn ranges)."
+"""
+plan.py : treatmint's active search (seek) and treatment learning (treat)
+(c) 2026 Tim Menzies <timm@ieee.org>, MIT license
+
+Options:
+  bins=5           bins per numeric x
+  start=4          first random labels
+  budget=45        all labels
+  pool=256         pool size
+  check=5          top to check
+"""
 from core import *
 from bayes import likes
 import bisect
 
-the.bins = 5                    # bins per numeric x
-the.start, the.budget = 4, 45   # first random labels; all labels
-the.pool, the.check = 256, 5   # pool size; top to check
+the = settings(__doc__)
 
 def centroid(lab, best, rest):
   "Acquire: nearer best's centroid, further from rest's, is better."
@@ -98,6 +106,7 @@ def plan(row, rules, B, k):
 
 # -------------------------------------------------------------------
 def test_treat():
+  "treat: treated test rows beat the untreated mean."
   t = data(); y = lambda r: disty(t,r); train, test = halves(t)
   mu, lo = mean(map(y, t.rows)), min(map(y, t.rows))
   lab = random.sample(train.rows, min(the.budget, len(train.rows)))

@@ -1,9 +1,16 @@
 #!/usr/bin/env -S python3 -B
 # vim: set et ts=2 sw=2 sts=2 cc=75 :
-"bayes.py: naive Bayes (EZR). No fit: column summaries are the model."
+"""
+bayes.py : treatmint's Naive Bayes classifier
+(c) 2026 Tim Menzies <timm@ieee.org>, MIT license
+
+Options:
+  k=1              Bayes smoothing, sym values
+  m=2              Bayes smoothing, priors
+"""
 from core import *
 
-the.k, the.m = 1, 2             # Bayes smoothing: sym values; priors
+the = settings(__doc__)
 
 def like(col, v, prior):
   "P(v | col): smoothed frequency (Sym) or Gaussian density (Num)."

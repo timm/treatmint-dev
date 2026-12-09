@@ -1,19 +1,44 @@
 #!/usr/bin/env -S python3 -B
 # vim: set et ts=2 sw=2 sts=2 cc=75 :
-"core.py: tables, summaries, distances, and the command line."
+"""
+core.py : treatmint's tables, summaries, distances, and the command line
+(c) 2026 Tim Menzies <timm@ieee.org>, MIT license
+
+Options:
+  cliffs=0.195     Cliff's delta: below this, a small effect
+  eps=0.01         means this close are the same
+  ks=1.36          KS critical value multiplier (1.36 = 95%)
+  p=2              distance coefficient (2 = Euclidean)
+  seed=1234567891  random number seed
+  file=~/gits/moot/optimize/misc/auto93.csv 
+"""
 from types import SimpleNamespace as o
 import re, sys, random, os, math, traceback
 from math import sqrt
 from bisect import bisect_left, bisect_right
 
-the = o(p=2, seed=1234567891, cliffs=0.195, ks=1.36, eps=0.01,
-        file="~/gits/moot/optimize/misc/auto93.csv")
+the, _docs, _owner = o(), [], {}
+
+def _file(txt): return re.search(r"(\w+\.py) *:", txt)[1]
+
+def settings(txt):
+  "Add txt's 'key=value' lines to `the`; complain if a key is redefined."
+  me = _file(txt)
+  for k,v in re.findall(r"\n +(\w+)=(\S+)", txt):
+    if _owner.get(k, me) != me:
+      print(f"# {me}: {k}={v} overrides {_owner[k]}'s {k}={vars(the)[k]}",
+            file=sys.stderr)
+    _owner[k] = me; vars(the)[k] = coerce(v)
+  if txt not in _docs: _docs.append(txt)
+  return the
 
 def coerce(s):
   for f in [int,float]:
     try: return f(s)
     except ValueError as _: pass
   return s.strip()
+
+the = settings(__doc__)
 
 def csv(f):
   f = os.path.expanduser(os.path.expandvars(f))
@@ -233,14 +258,39 @@ def halves(t):
   return clone(t, rs[:n]), rs[n:]
 
 # -------------------------------------------------------------------
+def test_help():
+  "This file's doc and usage, then options from every file it loaded."
+  me = sys.modules["__main__"]; doc = me.__doc__ or ""
+  opt = lambda txt: [l for l in txt.split("\n") if re.match(r" +\w+=", l)]
+  print(doc.split("Options:")[0].strip("\n"))
+  print(f"\nUsage: ./{os.path.basename(me.__file__)} [--option value]..."
+        " [--xxx]...")
+  print("\nActions:", *[f"  {a:<16} {b}" for a,b in [
+    ("-h", "help"), ("--xxx", "run test xxx"),
+    ("--tests", "list all tests"), ("--all", "run all tests")]], sep="\n")
+  opts = opt(doc) + [l for txt in _docs if txt != doc for l in opt(txt)]
+  if opts: print("\nOptions:", *opts, sep="\n")
+
+test_h = test_help
+
+_BUILTIN = ("test_help", "test_h", "test_tests", "test_all")
+
+def test_tests():
+  "List this file's tests, with their docstrings."
+  fs = vars(sys.modules["__main__"])
+  for k in sorted((k for k in fs if k.startswith("test_")),
+                  key=lambda k: k in _BUILTIN):
+    if k != "test_h": print(f"  -{k[5:]:10} {fs[k].__doc__ or ''}")
+
 def test_all():
-  "Run this module's tests (reseeding each); on error, show the trace."
-  bad = 0
+  "Run this module's tests (reseed, restore `the`); on error, show trace."
+  bad, old = 0, dict(vars(the))
   for k,fn in list(vars(sys.modules["__main__"]).items()):
-    if k.startswith("test_") and k != "test_all":
+    if k.startswith("test_") and k not in _BUILTIN:
       print(f"\n# {k}"); random.seed(the.seed)
       try: fn()
       except Exception: bad += 1; traceback.print_exc(file=sys.stdout)
+      finally: vars(the).update(old)
   print(f"\n# {bad} failure(s)")
 
 # -------------------------------------------------------------------

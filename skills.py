@@ -1,6 +1,9 @@
 #!/usr/bin/env -S python3 -B
 # vim: set et ts=2 sw=2 sts=2 cc=75 :
-"skills.py: ten skills, each an eval(t, option) and its options."
+"""
+skills.py : treatmint's ten skills, each an eval(t, option) and its options
+(c) 2026 Tim Menzies <timm@ieee.org>, MIT license
+"""
 from core import *
 from tree import Tree, leaf, cuts, selects
 from plan import seek, bayesian, win, treat
@@ -243,3 +246,5 @@ def asks(asks, repeats=5):
   for ask,(name,s) in zip(asks, SKILLS.items()):
     score = mean(s.eval(t, s.opts[s.best]) for _ in range(repeats))
     print(f"{name:8} {s.best:6} {score:6.1f}{' v'[not s.more]} {ask}")
+
+if __name__ == "__main__": cli(sys.argv[1:], globals())

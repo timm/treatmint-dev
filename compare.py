@@ -1,6 +1,9 @@
 #!/usr/bin/env -S python3 -B
 # vim: set et ts=2 sw=2 sts=2 cc=75 :
-"compare.py: learners from different files, raced on the same folds."
+"""
+compare.py : treatmint's races of learners, on the same folds
+(c) 2026 Tim Menzies <timm@ieee.org>, MIT license
+"""
 from bayes import *
 from tree import *
 

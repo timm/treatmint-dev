@@ -1,10 +1,16 @@
 #!/usr/bin/env -S python3 -B
 # vim: set et ts=2 sw=2 sts=2 cc=75 :
-"tree.py: classification and regression trees, cut at quantiles."
+"""
+tree.py : treatmint's classification and regression trees, cut at quantiles
+(c) 2026 Tim Menzies <timm@ieee.org>, MIT license
+
+Options:
+  leaf=12          no node splits below 2*leaf rows
+  bins=2           numeric cuts at each 1/bins quantile
+"""
 from core import *
 
-the.leaf = 12                   # no node splits below 2*leaf rows
-the.bins = 2                    # numeric cuts at each 1/bins quantile
+the = settings(__doc__)
 
 def classifier(tbl):
   at = tbl.cols.klass
@@ -84,6 +90,7 @@ def fit(t, learn, y):
   return T, train.rows, [r for r in test if y(r) != "?"]
 
 def test_cuts():
+  "cuts: each cut splits rows into yes and no, adding up to all."
   t = data(); y, mk = target(t); total = adds(t.rows, mk(), f=y)
   for at in t.cols.x:
     cs = list(cuts(t.cols.all[at], at, t.rows, y, total, mk))
@@ -92,6 +99,7 @@ def test_cuts():
       assert size(yes) + size(no) <= size(total)  # "?"s go to neither
 
 def test_tree():
+  "Tree: print it; every row reaches one leaf."
   t = data(); y, mk = target(t); T = Tree(t, y, mk); r = t.rows[0]
   show(T, t.cols.names)
   rnd = lambda x: round(x,2) if type(x) is float else x

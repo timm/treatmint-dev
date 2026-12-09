@@ -1,9 +1,10 @@
 #!/usr/bin/env -S python3 -B
 # vim: set et ts=2 sw=2 sts=2 cc=75 :
-"cars.py: a car yard's ten asks (uproj.md), on 398 cars."
+"""
+cars.py : treatmint's car yard: ten asks, on 398 cars
+(c) 2026 Tim Menzies <timm@ieee.org>, MIT license
+"""
 from skills import *
-
-the.file = "~/gits/moot/optimize/misc/auto93.csv"
 
 ASKS = [                        # one per skill, in SKILLS order
   'From 400 cars, find unusually great buys.',
@@ -20,6 +21,7 @@ ASKS = [                        # one per skill, in SKILLS order
 
 def test_asks():
   "Each ask: its skill, the best option, that option's score."
+  the.file = "~/gits/moot/optimize/misc/auto93.csv"
   asks(ASKS)
 
 if __name__ == "__main__": cli(sys.argv[1:], globals())
