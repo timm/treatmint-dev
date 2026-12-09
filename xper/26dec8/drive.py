@@ -52,7 +52,8 @@ def main(run, table, order, labels, bg):
     res = next((e for e in ev if e.get("type") == "result"), {})
     tools = {}; errs = 0
     for e in ev:
-      for c in (e.get("message") or {}).get("content") or []:
+      m = e.get("message")
+      for c in (m.get("content") if isinstance(m, dict) else None) or []:
         if not isinstance(c, dict): continue
         if c.get("type") == "tool_use":
           tools[c["name"]] = tools.get(c["name"], 0) + 1
