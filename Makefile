@@ -53,19 +53,18 @@ a2pdf = mkdir -p ~/tmp; echo "pdf-ing $@ ... "; \
 	     -o - $(1) \
 	     | ps2pdf - $@; open $@
 
-# generated configs: copied out of the comments below, and rebuilt
-# whenever this Makefile changes
-$(Tmp):
-	mkdir -p $(Tmp)/undo $(Tmp)/swap $(Tmp)/backup $(Tmp)/micro
+# generated configs, pulled from the comments at the end of this file
+mk = mkdir -p $(Tmp)/undo $(Tmp)/swap $(Tmp)/backup $(Tmp)/micro
 
-$(Tmp)/bashrc: Makefile | $(Tmp)
-	sed -nE 's/^#bashrc: ?//p' Makefile > $@
+# every rule mkdirs: a $(Tmp) prerequisite never re-runs once it exists
+$(Tmp)/bashrc: Makefile
+	$(mk); sed -nE 's/^#bashrc: ?//p' Makefile > $@
 
-$(Tmp)/init.lua: Makefile | $(Tmp)
-	sed -nE 's/^#vim: ?//p' Makefile > $@
+$(Tmp)/init.lua: Makefile
+	$(mk); sed -nE 's/^#vim: ?//p' Makefile > $@
 
-$(Tmp)/micro/settings.json: Makefile | $(Tmp)
-	sed -nE 's/^#micro: ?//p' Makefile > $@
+$(Tmp)/micro/settings.json: Makefile
+	$(mk); sed -nE 's/^#micro: ?//p' Makefile > $@
 	sed -nE 's/^#keys: ?//p'  Makefile > $(Tmp)/micro/bindings.json
 
 #-- configs --------------------------------------------------------
@@ -93,15 +92,12 @@ $(Tmp)/micro/settings.json: Makefile | $(Tmp)
 #bashrc: # editors, with our configs
 #bashrc: vi() { nvim --clean -u $Tmp/init.lua -i $Tmp/shada "$@"; }
 #bashrc: mi() { micro -config-dir $Tmp/micro "$@"; }
-#bashrc: # every argless "## make rule" is a command here (sh would shadow
-#bashrc: # /bin/sh; vi and mi are the functions above)
+#bashrc: # every argless "## make rule" is a command here, bar sh/vi/mi
 #bashrc: for t in $(gawk -F: '/^[a-z]+:.*##/ && !/^(sh|vi|mi):/ {print $1}' "$Here/Makefile"); do
 #bashrc:   alias $t="make -C '$Here' $t"
 #bashrc: done
 #bashrc: shopt -s autocd 2>/dev/null                    # bare dir name = cd
-#bashrc: # prompt: parent/dir (branch*), star = dirty tree. Colour codes sit
-#bashrc: # inside \[ \] so readline knows they take no space; without that,
-#bashrc: # it miscounts the prompt's width and the line jumps when editing.
+#bashrc: # dir (branch*); colours in \[ \] else readline misjudges width
 #bashrc: _p() {
 #bashrc:   local b=$(git branch --show-current 2>/dev/null) s=
 #bashrc:   if [ -n "$b" ]; then
@@ -132,8 +128,7 @@ $(Tmp)/micro/settings.json: Makefile | $(Tmp)
 #vim: vim.opt.statusline  = "%f %m %r %=%l:%c"
 #vim: vim.cmd [[autocmd BufReadPost * silent! normal! g`"]]  -- last spot
 #vim: vim.cmd [[syntax on]]
-#vim: -- richer colours: tree-sitter parsers (python etc) live in nvim's
-#vim: -- site dir, which --clean skips; add it back, start one per buffer
+#vim: -- tree-sitter parsers live in the site dir, which --clean skips
 #vim: vim.opt.runtimepath:append(vim.fn.stdpath("data") .. "/site")
 #vim: vim.api.nvim_create_autocmd("FileType", {
 #vim:   callback = function() pcall(vim.treesitter.start) end })

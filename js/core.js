@@ -71,8 +71,7 @@ function sample(xs,n) { return shuffle(xs).slice(0, n) }
 
 function one(xs) { return xs[floor(rand(xs.length))] }
 
-// Data: the header names the columns. Uppercase first letter = Num,
-// else Sym. Last char: + or - a goal, ! the class, X skip. --------
+// Data: Uppercase = Num; last char + - goal, ! class, X skip. ----
 function csv(f) {
   let out = []
   f = f.replace(/^~/, process.env.HOME)
@@ -222,8 +221,7 @@ function firsts(d,more,eps) {
   for (let rx of rxs) if (same(d[rx], d[best], eps)) out[rx] = 1
   return out }
 
-// Reporting: one line per data set, '!' marks the treatments that
-// rank first there; the last line is each one's win rate. --------
+// Reporting: a line per data set, '!' = ranked first, last = wins.
 function pad(s,n) {
   s = String(s); return " ".repeat(max(0, n - s.length)) + s }
 

@@ -16,8 +16,7 @@ Options:
   evals=1000       oracle calls per optimizer run
   known=50         labelled rows behind the oracle`))
 
-// A value like this column's: a Sym by frequency, a Num near v and
-// inside mean +- 3 sd. ------------------------------------------
+// A value like this column's: Sym by frequency, Num near v. -----
 function pick(col,v) {
   if (!isNum(col)) {
     let n = rand(1) * C.size(col), k = null
@@ -56,8 +55,7 @@ function oneplus1(t,mutate,accept,oracle,restart) {
         break } }
   return [bestE, best] }
 
-// Simulated annealing: re-pick half the x columns; accept worse
-// less and less often.
+// Annealing: re-pick half the x columns, accept worse ever less.
 function sa(t,oracle,restart,m) {
   let n = max(1, floor((m || 0.5) * t.cols.x.length))
   let accept = function(e,en,h) {

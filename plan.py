@@ -60,48 +60,55 @@ def validate(tbl, model=nearest):
 
 # -------------------------------------------------------------------
 def treat(tbl, lab=None):
-  lab  = lab or tbl.rows
-  t    = clone(tbl, lab)                   
-  y    = lambda r: disty(t,r)
-  lab  = sorted(lab, key=y)
-  n    = int(len(lab)**.5)
+  "Treatment learning: what to change, and how to change one row."
+  lab   = lab or tbl.rows
+  t     = clone(tbl, lab)
+  y     = lambda r: disty(t,r)
+  lab   = sorted(lab, key=y)
+  n     = int(len(lab)**.5)
   best, rest = lab[:n], lab[n:]
-  B    = {at: borders(t.cols.all[at], [r[at] for r in lab])
-          for at in t.cols.x}       
-  out  = rules(contrasts(best, rest, y, B))
-  return out, lambda row, k: plan(row, out, B, k)
+  # xbins has one key per x column: that column's bin borders.
+  xbins = {at: borders(t.cols.all[at], [r[at] for r in lab])
+           for at in t.cols.x}
+  out   = rules(contrasts(best, rest, y, xbins))
+  return out, lambda row, k: plan(row, out, xbins, k)
 
 def borders(col, xs):
+  "The low edge of each bin: every (n/the.bins)-th sorted value."
   xs = sorted(x for x in xs if x != "?") if type(col) is tuple else []
   return xs[::max(1, len(xs)//the.bins)]
 
 def bin(borders, x):
+  "Which bin x falls in, named by its low edge. Symbols are their own."
   if x == "?" or not borders: return x
   return borders[max(0, bisect.bisect_right(borders, x) - 1)]
 
-def contrasts(best, rest, y, B):
-  W = {}                                    
+def contrasts(best, rest, y, xbins):
+  "Score each (x column, bin) by how much better than average it is."
+  W = {}
   for rows, others in [(best, rest), (rest, best)]:
     mu = mid(adds(others, f=y))
     for r in rows:
       w = len(others) * (mu - y(r))
-      for at in B:
+      for at in xbins:
         if r[at] != "?":
-          k = (at, bin(B[at], r[at]))
+          k = (at, bin(xbins[at], r[at]))
           W[k] = W.get(k, 0) + w
   return W
 
 def rules(W):
+  "The bins worth asking for, best first."
   return sorted(((s,at,v) for (at,v),s in W.items() if s > 0),
-                key=lambda rule: -rule[0])  
+                key=lambda rule: -rule[0])
 
-def plan(row, rules, B, k):
+def plan(row, rules, xbins, k):
+  "Walk the rules, spending k of them, to make a new row."
   new, done = row[:], set()
   for _,at,v in rules:
     if len(done) == k: break
     if at in done: continue
     done.add(at)
-    if bin(B[at], new[at]) != v: new[at] = v
+    if bin(xbins[at], new[at]) != v: new[at] = v
   return new
 
 # -------------------------------------------------------------------

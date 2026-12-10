@@ -52,19 +52,19 @@ function validate(t,model) {
   lab = clone(t, lab.rows.concat(top))
   return sort(top, r => disty(lab,r))[0] }
 
-// Treat: score each bin by how it separates best rows from rest,
-// then plan a row by moving it into the best bins. ----------------
+// Treat: score each bin, then move a row into the best ones. -----
 function treat(t,lab) {
   lab = lab || t.rows
   let tbl = clone(t, lab)
   let y = r => disty(tbl,r)
   lab = sort(lab, y)
   let n = floor(sqrt(lab.length))
-  let B = {}
+  // xbins has one key per x column: that column's bin borders.
+  let xbins = {}
   for (let a of tbl.cols.x)
-    B[a] = borders(tbl.cols.all[a], lab.map(r => r[a]))
-  let out = rules(contrasts(lab.slice(0,n), lab.slice(n), y, B))
-  return [out, (row,k) => plan(row,out,B,k)] }
+    xbins[a] = borders(tbl.cols.all[a], lab.map(r => r[a]))
+  let out = rules(contrasts(lab.slice(0,n), lab.slice(n), y, xbins))
+  return [out, (row,k) => plan(row,out,xbins,k)] }
 
 function borders(col,xs) {
   if (!isNum(col)) return []
@@ -79,16 +79,17 @@ function bin(bs,x) {
   while (j < bs.length && bs[j] <= x) j++
   return bs[max(0, j - 1)] }
 
-function contrasts(best,rest,y,B) {
+// Score each (x column, bin) by how much better than average it is.
+function contrasts(best,rest,y,xbins) {
   let W = {}
   for (let two of [[best,rest], [rest,best]]) {
     let mu = mid(adds(two[1], null, y))
     for (let r of two[0]) {
       let w = two[1].length * (mu - y(r))
-      for (let a of keys(B))
+      for (let a of keys(xbins))
         if (r[a] !== "?") {
           if (!(a in W)) W[a] = {}
-          up(W[a], bin(B[a], r[a]), w) } } }
+          up(W[a], bin(xbins[a], r[a]), w) } } }
   return W }
 
 function rules(W) {
@@ -98,19 +99,18 @@ function rules(W) {
       if (W[a][v] > 0) out.push([W[a][v], Number(a), coerce(v)])
   return sort(out, rule => -rule[0]) }
 
-function plan(row,rules,B,k) {
+// Walk the rules, spending k of them, to make a new row.
+function plan(row,rules,xbins,k) {
   let out = row.slice(), done = {}
   for (let rule of rules) {
     if (keys(done).length === k) break
     let a = rule[1]
     if (a in done) continue
     done[a] = 1
-    if (bin(B[a], out[a]) !== rule[2]) out[a] = rule[2] }
+    if (bin(xbins[a], out[a]) !== rule[2]) out[a] = rule[2] }
   return out }
 
-// How much nearer to the goals does a plan take rows? 1 = all the
-// way from the average row to the best one. Each row is scored by
-// its nearest neighbours in test, before and after.
+// How near the goals a plan takes rows; 1 = average row to best.
 function gains(t,test,plan,k) {
   let y = r => disty(t,r)
   let mu = mean(t.rows, y), lo = least(t.rows.map(y))

@@ -13,8 +13,7 @@ let KERNELS = {
   t: function(d,h) { return max(0, 1 - d/(h + 1e-32)) },  // triangle
   w: function(d,h) { return 1/(d + 1e-32) } }     // inverse distance
 
-// near = [distance, y] pairs, nearest first. Weighted mean of the
-// k nearest; h is the distance of the (k+1)th.
+// near = [distance, y], nearest first; h = distance of the (k+1)th.
 function knn(near,k,kernel) {
   let ds = near.slice(0,k), h = near[min(k, near.length - 1)][0]
   let ws = ds.map(p => kernel(p[0], h))

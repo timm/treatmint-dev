@@ -16,8 +16,7 @@ Options:
   leaf=12          no node splits below 2*leaf rows
   bins=2           numeric cuts at each 1/bins quantile`))
 
-// A cut is [at, value, isSym]; a row is on its yes side if it is
-// equal (Sym) or below (Num). An unknown value is on neither. -----
+// A cut is [at, value, isSym]: yes if equal (Sym) or below (Num).
 function selects(cut,row) {
   let x = row[cut[0]]
   return x !== "?" && (cut[2] ? x === cut[1] : x < cut[1]) }
