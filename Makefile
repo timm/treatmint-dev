@@ -48,7 +48,7 @@ jspdf: ~/tmp/js.pdf ## pretty print all $(Js) to ~/tmp/js.pdf
 	$(call a2pdf,$(Js))
 
 a2pdf = mkdir -p ~/tmp; echo "pdf-ing $@ ... "; \
-	a2ps -Br --quiet --landscape --chars-per-line=80 --line-numbers=1 \
+	a2ps -Br --quiet --landscape --chars-per-line=83 --line-numbers=1 \
 	     --borders=no --pro=color --columns=3 -M letter --file-align=sheet \
 	     -o - $(1) \
 	     | ps2pdf - $@; open $@

@@ -20,9 +20,11 @@ def Y(t):
 class Skill:
   "eval, more (bigger=better?), opts. `| f` or `| (name, f, args..)`."
   def __init__(i, eval, more):
+    "Start with an eval, a direction, and no options."
     i.eval, i.more, i.best = eval, more, None
     i.opts, i.ceilings = {}, set()
   def __or__(i, x):
+    "Add option x; note if it is marked best or a ceiling."
     mark = type(x); x = x.x if mark in (Best, Ceiling) else x
     name, f, *args = x if type(x) is tuple else (x.__name__, x)
     if args: f = partial(f, *args)        # (name,f,a,b) => f(a,b,...)
@@ -39,8 +41,13 @@ class Ceiling(Best):
   "Marks an option that reads every label: shown, but never the best."
 
 best, ceiling = Best, Ceiling
-def up(f):   return Skill(f, True)              # bigger scores are better
-def down(f): return Skill(f, False)             # smaller scores are better
+def up(f):
+  "Start a skill where bigger scores are better."
+  return Skill(f, True)
+
+def down(f):
+  "Start a skill where smaller scores are better."
+  return Skill(f, False)
 
 # --- slots: label >> model (each skill's eval then scores and picks) -
 class Plan:
@@ -64,7 +71,9 @@ def rand(*_):
 
 # Learners: f(train, y) -> (row -> predicted y). Only truth may read y
 # outside train.
-def truth(train, y): return y                   # the ceiling: every label
+def truth(train, y):
+  "The ceiling: the real y, as if every label were free."
+  return y
 
 def seen(train, y):
   "No model: a labelled row's own y; unlabelled rows rank last."
@@ -73,6 +82,7 @@ def seen(train, y):
   return f
 
 def tree(train, y):
+  "Regression tree on the labelled rows; predict the leaf's mid."
   T = Tree(train, y)
   def f(r): return mid(leaf(T,r).y)
   return f
@@ -87,6 +97,7 @@ def near(k, kern):
   return learn
 
 def average(train, y):
+  "Predict the mean y of the labelled rows, for every row."
   mu = mean(map(y, train.rows))
   def f(r): return mu
   return f
@@ -191,6 +202,7 @@ def fix(t, m):
                     for r in random.sample(test, min(30, len(test))))
 
 def treatk(k):
+  "Fix a row with the k-th plan from plan.py's treat."
   def f(t, lab, y): _, p = treat(t, lab); return lambda r: p(r, k)
   return f
 
@@ -222,6 +234,7 @@ def far(k, t):
   return f
 
 def unlikely(t):
+  "Oddness: minus the row's Naive Bayes log likelihood."
   return lambda r: -likes(t, r, len(t.rows), 1)
 
 # --- race: our chooser against the field ---------------------------
@@ -237,11 +250,20 @@ def opt(run):
   return lambda t, known, rest: last(run(clone(t,rest), oracle(known)))[1]
 
 # --- option helpers (named, so SKILLS needs no lambdas) -----------
-def over_e(n):   return n / math.e
+def over_e(n): return n / math.e
+
 def first(rows, y): return rows[0]
-def gap(a, b):   return abs(mean(a) - mean(b))
-def under(stat, key, a, b): return stat(a, b) <= vars(the)[key]
-def seek1(t, known, rest): return seek(t, rest)[0]
+
+def gap(a, b): return abs(mean(a) - mean(b))
+
+def under(stat, key, a, b):
+  "True if stat(a, b) is at most the setting named key."
+  return stat(a, b) <= vars(the)[key]
+
+def seek1(t, known, rest):
+  "The best row that seek finds among rest."
+  return seek(t, rest)[0]
+
 def best_known(t, known, rest): return min(known.rows, key=Y(known))
 
 def coin(train, y):

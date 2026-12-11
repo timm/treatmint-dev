@@ -26,6 +26,28 @@ def test_num():
   print(f"mid {mid(num):.3f} div {div(num):.3f}")
   assert close(mid(num), mu) and close(div(num), sd)
 
+def test_sub():
+  "sub undoes add, for Num, Sym and tables; nothing goes negative."
+  xs = [random.gauss(10, 2) for _ in range(100)]; num = adds(xs)
+  for x in xs[50:]: num = sub(num, x)
+  want = adds(xs[:50])
+  assert close(mid(num), mid(want)) and close(div(num), div(want))
+  for x in xs[:50]: num = sub(num, x)
+  assert num == (0,0,0) and sub(num, 1) == (0,0,0)
+  sym = adds("aabbbc", Sym())
+  for x in "bcc": sub(sym, x)
+  print(sym); assert sym == dict(a=2, b=2)
+  t = data(); n = len(t.rows); all0 = mid(t)
+  half = t.rows[n//2:]
+  for r in half: sub(t, r)
+  want = clone(t, t.rows)
+  assert len(t.rows) == n//2
+  assert all(close(a, b) for a,b in zip(mid(t), mid(want))
+             if type(a) is float)
+  for r in half: add(t, r)
+  assert all(close(a, b) for a,b in zip(mid(t), all0)
+             if type(a) is float)
+
 def test_sym():
   "Sym: mode is mid; entropy of aabb is 1."
   sym = adds("aabbbc", Sym())

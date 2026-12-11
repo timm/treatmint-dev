@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>core.py call graph and tutorial</title>
+<meta name="claude:search" content="A tutorial on core.py, the base file of the treatmint data-mining code, built around a clickable call graph of its functions. Click a function to see its source, what it calls and what calls it, then read seven short lessons that walk the graph from the bottom row up: summaries, tables, distance, statistics, experiments and the command line. Code walkthrough, function dependency diagram, annotated source.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&display=swap" rel="stylesheet">
+<style>
+/* layout: full-width graph on top, selected function under it,
+   then one reading column of lessons that climb the graph row by row */
+:root {
+  --bg: #f4f6f3; --card: #ffffff; --ink: #18211e; --soft: #5a6661;
+  --line: #d3dad5; --accent: #0b7d60; --caller: #a8500f;
+  --g0: #6b7280; --g1: #0b7d60; --g2: #2563a8; --g3: #8a5a00;
+  --g4: #7b3fa0; --g5: #b03a48; --g6: #3f6b2a;
+  --kw: #7b3fa0; --str: #8a5a00; --com: #6f7b76; --num: #b03a48;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif;
+  --body: "IBM Plex Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111615; --card: #1a211f; --ink: #e3e9e5; --soft: #9aa7a1;
+    --line: #2f3936; --accent: #4fd1a5; --caller: #f0a35e;
+    --g0: #a3abb5; --g1: #4fd1a5; --g2: #74aaf0; --g3: #e0b04a;
+    --g4: #c391e6; --g5: #f08591; --g6: #9ccf7c;
+    --kw: #c391e6; --str: #e0b04a; --com: #8a9791; --num: #f08591;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111615; --card: #1a211f; --ink: #e3e9e5; --soft: #9aa7a1;
+  --line: #2f3936; --accent: #4fd1a5; --caller: #f0a35e;
+  --g0: #a3abb5; --g1: #4fd1a5; --g2: #74aaf0; --g3: #e0b04a;
+  --g4: #c391e6; --g5: #f08591; --g6: #9ccf7c;
+  --kw: #c391e6; --str: #e0b04a; --com: #8a9791; --num: #f08591;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.55 var(--body); }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 0 20px; }
+header { padding: 36px 0 8px; }
+h1 { font: 600 2.1rem/1.1 var(--display); margin: 0 0 10px;
+  text-wrap: balance; letter-spacing: .01em; }
+h1 code { font: 600 .92em var(--mono); color: var(--accent); }
+.lede { max-width: 68ch; color: var(--soft); margin: 0; }
+h2 { font: 600 1.45rem/1.2 var(--display); margin: 0 0 8px;
+  text-wrap: balance; }
+h2 small { font: 500 .8rem var(--mono); color: var(--soft);
+  margin-right: 10px; }
+code, pre, .fn { font-family: var(--mono); }
+p code { font-size: .9em; }
+
+/* graph */
+.legend { display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 22px 0 10px; }
+.key { font: 500 .8rem var(--body); color: var(--ink); background: none;
+  border: 1px solid var(--line); border-radius: 99px; padding: 3px 11px 3px 8px;
+  display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+.key i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
+.key[aria-pressed="true"] { border-color: var(--c); background: var(--card); }
+.key:hover { border-color: var(--c); }
+.g0 { --c: var(--g0); } .g1 { --c: var(--g1); } .g2 { --c: var(--g2); }
+.g3 { --c: var(--g3); } .g4 { --c: var(--g4); } .g5 { --c: var(--g5); }
+.g6 { --c: var(--g6); }
+figure { margin: 0; }
+.graph { background: var(--card); border: 1px solid var(--line);
+  border-radius: 8px; overflow-x: auto; }
+.graph svg { display: block; width: 100%; height: auto; }
+figcaption { color: var(--soft); font-size: .88rem; margin: 8px 2px 0;
+  max-width: 90ch; }
+.edge { fill: none; stroke: var(--soft); stroke-width: 1; opacity: .5; }
+.node { cursor: pointer; outline: none; }
+.node rect { fill: color-mix(in srgb, var(--c) 13%, var(--card));
+  stroke: var(--c); stroke-width: 1.3; }
+.node text { font: 500 12px var(--mono); fill: var(--ink); }
+.node:hover rect, .node:focus-visible rect { stroke-width: 2.6; }
+.rule { stroke: var(--line); stroke-dasharray: 3 4; }
+.note { font: 11px var(--body); fill: var(--soft); }
+svg.picked .node { opacity: .5; }
+svg.picked .edge { opacity: .16; }
+svg.picked .node.on, svg.picked .node.sel { opacity: 1; }
+svg.picked .node.sel rect { fill: var(--c); stroke: var(--ink);
+  stroke-width: 2; }
+svg.picked .node.sel text { fill: var(--card); font-weight: 600; }
+svg.picked .edge.out { opacity: 1; stroke: var(--accent); stroke-width: 1.8; }
+svg.picked .edge.in { opacity: 1; stroke: var(--caller); stroke-width: 1.8;
+  stroke-dasharray: 5 3; }
+
+/* selected function */
+.panel { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 24px; background: var(--card); border: 1px solid var(--line);
+  border-radius: 8px; padding: 18px 20px; margin: 14px 0 0; }
+.panel h3 { font: 600 1.15rem var(--mono); margin: 0 0 2px; }
+.panel .where { font: .78rem var(--mono); color: var(--soft); }
+.panel .doc { margin: 10px 0 14px; }
+.rel { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px;
+  align-items: baseline; font-size: .85rem; }
+.rel dt { color: var(--soft); white-space: nowrap; }
+.rel dt.out::before, .rel dt.in::before { content: ""; display: inline-block;
+  width: 18px; margin-right: 6px; vertical-align: middle;
+  border-top: 2px solid var(--accent); }
+.rel dt.in::before { border-top: 2px dashed var(--caller); }
+.rel dd { margin: 0; display: flex; flex-wrap: wrap; gap: 5px; }
+.none { color: var(--soft); }
+.fn { font-size: .86em; color: var(--ink); background:
+  color-mix(in srgb, var(--accent) 10%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+  border-radius: 4px; padding: 0 5px; cursor: pointer; line-height: 1.5; }
+.fn:hover { border-color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+pre { margin: 0; font-size: .8rem; line-height: 1.5; overflow-x: auto;
+  white-space: pre; tab-size: 2; }
+.panel pre { border-left: 3px solid var(--line); padding-left: 14px; }
+
+/* lessons */
+main { padding: 44px 0 80px; display: grid; gap: 44px; }
+section > p, section > ul, section > table { max-width: 68ch; }
+section p { margin: 0 0 12px; }
+.kw { color: var(--kw); } .str { color: var(--str); }
+.com { color: var(--com); font-style: italic; }
+.num { color: var(--num); } .def { color: var(--accent); font-weight: 600; }
+.ref { color: var(--accent); }
+pre.src, pre.run { background: var(--card); border: 1px solid var(--line);
+  border-radius: 6px; padding: 12px 14px; margin: 12px 0 14px;
+  max-width: 84ch; }
+pre.run { border-left: 3px solid var(--accent); color: var(--ink); }
+pre.run b { color: var(--soft); font-weight: 400; }
+table { border-collapse: collapse; font-size: .9rem; margin: 10px 0 14px; }
+th, td { text-align: left; padding: 5px 16px 5px 0;
+  border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--soft); font-size: .8rem; }
+td code { white-space: nowrap; }
+footer { color: var(--soft); font-size: .85rem; padding: 0 0 40px; }
+@media (max-width: 820px) {
+  .panel { grid-template-columns: minmax(0, 1fr); }
+  h1 { font-size: 1.7rem; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1><code>core.py</code>, read from the bottom row up</h1>
+  <p class="lede">{{NFNS}} small functions and {{NEDGES}} calls between
+  them. Every other treatmint file (trees, Bayes, kNN, optimizers, skills)
+  imports this one. Click any function to see its code, what it calls and
+  what calls it.</p>
+</header>
+
+<div class="legend" id="legend">{{LEGEND}}</div>
+<figure id="graph">
+  <div class="graph">{{GRAPH}}</div>
+  <figcaption>Each arrow runs from a function down to one it calls, so
+  the bottom row needs nothing else in the file and each row above uses
+  only rows below it. &#8635; marks a function that calls itself. Colours
+  follow the sections of the file. With a function selected, solid lines
+  are its calls and dashed lines are its callers.</figcaption>
+</figure>
+
+<div class="panel" id="panel" aria-live="polite">
+  <div>
+    <h3 id="p-name"></h3>
+    <div class="where" id="p-where"></div>
+    <p class="doc" id="p-doc"></p>
+    <dl class="rel">
+      <dt class="out">calls</dt><dd id="p-calls"></dd>
+      <dt class="in">called by</dt><dd id="p-callers"></dd>
+      <dt>reaches</dt><dd id="p-reach"></dd>
+    </dl>
+  </div>
+  <pre><code id="p-src"></code></pre>
+</div>
+
+<main>
+<section>
+  <h2><small>row 0</small>The data: a header that says what to do</h2>
+  <p>Everything starts from a csv file whose first line names the
+  columns. The names carry the instructions. This is
+  <code>{{out:file}}</code>, {{out:nrows}} cars:</p>
+  <pre class="run">{{out:header}}
+{{out:row1}}</pre>
+  <table>
+    <tr><th>In the name</th><th>Means</th><th>Here</th></tr>
+    <tr><td>starts upper case</td><td>numbers, summarized by a Num</td>
+        <td><code>Clndrs</code>, <code>Lbs-</code></td></tr>
+    <tr><td>starts lower case</td><td>symbols, summarized by a Sym</td>
+        <td><code>origin</code></td></tr>
+    <tr><td>ends in <code>+</code> or <code>-</code></td>
+        <td>a goal to maximize or minimize (a y column)</td>
+        <td><code>Mpg+</code>, <code>Lbs-</code></td></tr>
+    <tr><td>ends in <code>!</code></td><td>the class to predict</td>
+        <td>none in this file</td></tr>
+    <tr><td>ends in <code>X</code></td><td>ignore this column</td>
+        <td><code>HpX</code></td></tr>
+  </table>
+  <p>So this file has {{out:ncols}} columns: {{out:nx}} x columns to
+  reason from, {{out:ny}} y columns to optimize, and one to skip.</p>
+</section>
+
+<section>
+  <h2><small>row 1</small>Two summaries, with no classes</h2>
+  <p>A column is never stored. It is summarized as it streams past. A
+  @@Sym@@ is a plain dict of counts. A @@Num@@ is a plain tuple
+  <code>(n, mu, m2)</code>: how many, their mean, and the sum of squared
+  differences from the mean.</p>
+  {{src:Sym,Num,welford,count,stdev,entropy}}
+  <p>@@welford@@ updates a Num one value at a time, so the mean and
+  standard deviation never need a second pass over the data. @@count@@
+  does the same job for a Sym. Both take <code>inc=-1</code> to take a
+  value away again. @@stdev@@ and @@entropy@@ read the spread back out.
+  These four sit on the bottom row of the graph because they call
+  nothing else. After reading all
+  {{out:nrows}} rows:</p>
+  <pre class="run"><b>Mpg+    </b>{{out:mpg}}
+<b>        </b>mean {{out:mpg_mid}}, stdev {{out:mpg_div}}
+<b>origin  </b>{{out:origin}}
+<b>        </b>mode {{out:origin_mid}}, entropy {{out:origin_div}} bits</pre>
+</section>
+
+<section>
+  <h2><small>row 2</small>Three verbs that work on anything</h2>
+  <p>The rest of the code never asks whether it holds a Num or a Sym. It
+  calls @@add@@, @@mid@@ or @@div@@, and each one looks at the shape of
+  its argument with <code>match</code>: a tuple is a Num, a dict is a Sym,
+  and the last two cases are a table and its columns.</p>
+  {{src:add,sub,mend,mid,div}}
+  <p>That is why these three are marked &#8635; in the graph. Adding a
+  row to a table adds it to the table's columns, which adds each cell to
+  its Num or Sym. One call fans out through four shapes. Note that a Num
+  is immutable, so @@add@@ returns the new tuple and callers must keep
+  the result. @@adds@@ does that for a whole list.</p>
+  <p>Removal is the same walk with <code>inc=-1</code>, which is all
+  @@sub@@ does. Subtraction can leave debris, so @@add@@ finishes a
+  removal by calling @@mend@@: drop the row from the table, delete a
+  count that reached zero, reset a Num that ran empty.</p>
+  <p>@@fold@@ is the same idea for whole summaries: it merges two Nums or
+  two Syms, or with <code>inc=-1</code> subtracts one from the other.
+  Tree learners use it to slide a split point along a column without
+  recounting.</p>
+</section>
+
+<section>
+  <h2><small>row 3</small>Tables</h2>
+  <p>A table is its rows plus one summary per column. @@Cols@@ reads the
+  header once, makes a @@Col@@ for each name, and remembers which column
+  positions are x, which are y (and whether to maximize), and which is
+  the class.</p>
+  {{src:Col,Cols,TbL,clone}}
+  <p>@@TbL@@ takes any iterator whose first item is the header, so the
+  same function loads a file (@@data@@ feeds it @@csv@@) and builds a
+  table from rows already in memory (@@clone@@). Cloning is how every
+  learner in the other files makes a sub-table: same header, some of the
+  rows, fresh summaries.</p>
+</section>
+
+<section>
+  <h2><small>row 4</small>Distance, to other rows and to heaven</h2>
+  <p>@@norm@@ turns a number into 0..1 using the column's own mean and
+  standard deviation, squashed through a logistic. Once every column
+  speaks 0..1, columns can be combined.</p>
+  {{src:norm,dist1,minkowski,distx,disty}}
+  <p>@@distx@@ answers how alike two rows are on their x columns, and
+  kNN and clustering are built on it. @@disty@@ answers a different
+  question: how far is this one row from the best possible y values,
+  1 for each column to maximize and 0 for each to minimize. It collapses
+  several goals into a single number where smaller is better, and that
+  number is what the optimizers and trees in the other files chase.</p>
+  <pre class="run"><b>best   </b>{{out:best}}   <b>disty</b> {{out:best_d}}
+<b>worst  </b>{{out:worst}}   <b>disty</b> {{out:worst_d}}
+<b>distx between them</b> {{out:dx}}</pre>
+  <p>The best car is light, quick and frugal. The worst is heavy, slow
+  and thirsty. Nobody told the code which columns matter beyond the
+  <code>+</code> and <code>-</code> in the header.</p>
+</section>
+
+<section>
+  <h2><small>row 5</small>Are two sets of numbers the same?</h2>
+  <p>Learners here are stochastic, so comparing them means comparing
+  samples. @@same@@ says two samples are indistinguishable if their
+  means are within <code>the.eps</code>, or failing that if two
+  non-parametric tests both find nothing: @@cliffs@@ (how often values
+  in one list beat values in the other) and @@ks@@ (the widest gap
+  between the two cumulative distributions).</p>
+  {{src:cliffs,ks,same}}
+  <p>Take three samples of 50 numbers: <code>a</code> and <code>b</code>
+  both drawn from a bell curve centred on 10 with standard deviation 2,
+  and <code>c</code> from the same curve moved to 12. With the default
+  settings from the file's docstring (and random seed 1):</p>
+  <pre class="run"><b>same(a, b)  </b>{{out:same1}}
+<b>same(a, c)  </b>{{out:same2}}</pre>
+  <p>No such test is perfect. Repeating this with seeds 0 to 199, 17 of
+  the 200 same-curve pairs (about 8%) were called different.</p>
+  <p>@@firsts@@ lifts this to many treatments: find the one with the
+  best mean, then return it along with every treatment that is
+  @@same@@ as it. Ties share first place.</p>
+</section>
+
+<section>
+  <h2><small>rows 6, 7</small>Experiments that print their own scoreboard</h2>
+  <p>The top of the graph is a rig for racing treatments over many data
+  sets. Reading down from @@xrank@@:</p>
+  <table>
+    <tr><th>Function</th><th>Adds</th></tr>
+    <tr><td>@@xrank@@</td><td>loads each data set (@@csvs@@) and runs a
+        5 by 5 cross-validation (@@xval@@) of your function on it</td></tr>
+    <tr><td>@@rank@@</td><td>collects <code>(treatment, score)</code>
+        pairs per data set, and restores the settings afterwards</td></tr>
+    <tr><td>@@report@@</td><td>prints one line per data set with
+        <code>!</code> on the treatments that came @@firsts@@, then the
+        percent of data sets each treatment won</td></tr>
+  </table>
+  {{src:rank,xrank}}
+  <p>Select @@xrank@@ in the graph and look at <b>reaches</b>: one call
+  pulls in most of the file. Scoring helpers for classifiers sit beside
+  the rig: @@acc@@ for accuracy, @@abcd@@ for recall, false alarms and
+  precision per class, and @@auc@@ for the area under a ROC curve.</p>
+</section>
+
+<section>
+  <h2><small>off to the side</small>Settings and the command line</h2>
+  <p>The options are not in code. They are the <code>key=value</code>
+  lines in the docstring at the top of the file, and @@settings@@ parses
+  them into the shared namespace <code>the</code>. Every other treatmint
+  file does the same with its own docstring, and @@settings@@ warns if
+  one file redefines another's key.</p>
+  {{src:settings,cli}}
+  <p>@@cli@@ gives every file the same command line. A flag that names a
+  setting changes it. A flag that names a <code>test_</code> function
+  runs it. @@test_help@@, @@test_tests@@ and @@test_all@@ are tests like
+  any other, which is why <code>-h</code>, <code>--tests</code> and
+  <code>--all</code> work everywhere without extra code.</p>
+  <pre class="run">./core_eg.py -h              <b># docstring, usage, all options</b>
+./core_eg.py --tests         <b># list the tests</b>
+./core_eg.py --p 1 --all     <b># Manhattan distance, then run everything</b></pre>
+</section>
+</main>
+
+<footer>Graph, source listings and numbers are generated from
+<code>core.py</code> by <code>docs/coregraph.py</code>. Rerun it after
+editing the file.</footer>
+</div>
+
+<script>
+const F = {{DATA}};
+const GROUPS = [...document.querySelectorAll(".key")].map(b => b.textContent);
+const svg = document.querySelector(".graph svg");
+const $ = id => document.getElementById(id);
+
+function reach(name, seen = new Set()) {
+  for (const c of F[name].calls)
+    if (!seen.has(c)) { seen.add(c); reach(c, seen); }
+  return seen;
+}
+
+function chips(el, names) {
+  el.textContent = "";
+  if (!names.length) {
+    const s = document.createElement("span");
+    s.className = "none"; s.textContent = "nothing in core.py";
+    el.append(s); return;
+  }
+  for (const n of names) {
+    const b = document.createElement("button");
+    b.className = "fn"; b.dataset.fn = n; b.textContent = n;
+    el.append(b);
+  }
+}
+
+function select(name) {
+  const f = F[name]; if (!f) return;
+  svg.classList.add("picked");
+  for (const b of document.querySelectorAll(".key"))
+    b.setAttribute("aria-pressed", "false");
+  const near = new Set([...f.calls, ...f.callers]);
+  for (const g of svg.querySelectorAll(".node")) {
+    g.classList.toggle("sel", g.dataset.fn === name);
+    g.classList.toggle("on", near.has(g.dataset.fn));
+  }
+  for (const e of svg.querySelectorAll(".edge")) {
+    e.classList.toggle("out", e.dataset.a === name);
+    e.classList.toggle("in", e.dataset.b === name);
+  }
+  $("p-name").textContent = f.sig;
+  $("p-where").textContent =
+    "core.py line " + f.line + " · " + GROUPS[f.group];
+  $("p-doc").textContent = f.doc;
+  $("p-src").innerHTML = f.html;
+  chips($("p-calls"), f.calls);
+  chips($("p-callers"), f.callers);
+  const r = reach(name).size;
+  $("p-reach").textContent = r
+    ? r + " of " + (Object.keys(F).length - 1) + " other functions"
+    : "no other function";
+}
+
+function group(k) {
+  svg.classList.add("picked");
+  for (const g of svg.querySelectorAll(".node")) {
+    g.classList.remove("sel");
+    g.classList.toggle("on", String(F[g.dataset.fn].group) === k);
+  }
+  for (const e of svg.querySelectorAll(".edge"))
+    e.classList.remove("out", "in");
+  for (const b of document.querySelectorAll(".key"))
+    b.setAttribute("aria-pressed", String(b.dataset.group === k));
+}
+
+document.addEventListener("click", e => {
+  const key = e.target.closest(".key");
+  if (key) return group(key.dataset.group);
+  const t = e.target.closest("[data-fn]");
+  if (!t) return;
+  select(t.dataset.fn);
+  if (t.closest("main"))
+    $("graph").scrollIntoView({ block: "start" });
+});
+document.addEventListener("keydown", e => {
+  const t = e.target.closest && e.target.closest(".node");
+  if (t && (e.key === "Enter" || e.key === " ")) {
+    e.preventDefault(); select(t.dataset.fn);
+  }
+});
+select("same");
+</script>
+</body>
+</html>

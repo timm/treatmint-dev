@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>core.py call graph and tutorial</title>
+<meta name="claude:search" content="A tutorial on core.py, the base file of the treatmint data-mining code, built around a clickable call graph of its functions. Click a function to see its source, what it calls and what calls it, then read seven short lessons that walk the graph from the bottom row up: summaries, tables, distance, statistics, experiments and the command line. Code walkthrough, function dependency diagram, annotated source.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&display=swap" rel="stylesheet">
+<style>
+/* layout: full-width graph on top, selected function under it,
+   then one reading column of lessons that climb the graph row by row */
+:root {
+  --bg: #f4f6f3; --card: #ffffff; --ink: #18211e; --soft: #5a6661;
+  --line: #d3dad5; --accent: #0b7d60; --caller: #a8500f;
+  --g0: #6b7280; --g1: #0b7d60; --g2: #2563a8; --g3: #8a5a00;
+  --g4: #7b3fa0; --g5: #b03a48; --g6: #3f6b2a;
+  --kw: #7b3fa0; --str: #8a5a00; --com: #6f7b76; --num: #b03a48;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif;
+  --body: "IBM Plex Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111615; --card: #1a211f; --ink: #e3e9e5; --soft: #9aa7a1;
+    --line: #2f3936; --accent: #4fd1a5; --caller: #f0a35e;
+    --g0: #a3abb5; --g1: #4fd1a5; --g2: #74aaf0; --g3: #e0b04a;
+    --g4: #c391e6; --g5: #f08591; --g6: #9ccf7c;
+    --kw: #c391e6; --str: #e0b04a; --com: #8a9791; --num: #f08591;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111615; --card: #1a211f; --ink: #e3e9e5; --soft: #9aa7a1;
+  --line: #2f3936; --accent: #4fd1a5; --caller: #f0a35e;
+  --g0: #a3abb5; --g1: #4fd1a5; --g2: #74aaf0; --g3: #e0b04a;
+  --g4: #c391e6; --g5: #f08591; --g6: #9ccf7c;
+  --kw: #c391e6; --str: #e0b04a; --com: #8a9791; --num: #f08591;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.55 var(--body); }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 0 20px; }
+header { padding: 36px 0 8px; }
+h1 { font: 600 2.1rem/1.1 var(--display); margin: 0 0 10px;
+  text-wrap: balance; letter-spacing: .01em; }
+h1 code { font: 600 .92em var(--mono); color: var(--accent); }
+.lede { max-width: 68ch; color: var(--soft); margin: 0; }
+h2 { font: 600 1.45rem/1.2 var(--display); margin: 0 0 8px;
+  text-wrap: balance; }
+h2 small { font: 500 .8rem var(--mono); color: var(--soft);
+  margin-right: 10px; }
+code, pre, .fn { font-family: var(--mono); }
+p code { font-size: .9em; }
+
+/* graph */
+.legend { display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 22px 0 10px; }
+.key { font: 500 .8rem var(--body); color: var(--ink); background: none;
+  border: 1px solid var(--line); border-radius: 99px; padding: 3px 11px 3px 8px;
+  display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+.key i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
+.key[aria-pressed="true"] { border-color: var(--c); background: var(--card); }
+.key:hover { border-color: var(--c); }
+.g0 { --c: var(--g0); } .g1 { --c: var(--g1); } .g2 { --c: var(--g2); }
+.g3 { --c: var(--g3); } .g4 { --c: var(--g4); } .g5 { --c: var(--g5); }
+.g6 { --c: var(--g6); }
+figure { margin: 0; }
+.graph { background: var(--card); border: 1px solid var(--line);
+  border-radius: 8px; overflow-x: auto; }
+.graph svg { display: block; width: 100%; height: auto; }
+figcaption { color: var(--soft); font-size: .88rem; margin: 8px 2px 0;
+  max-width: 90ch; }
+.edge { fill: none; stroke: var(--soft); stroke-width: 1; opacity: .5; }
+.node { cursor: pointer; outline: none; }
+.node rect { fill: color-mix(in srgb, var(--c) 13%, var(--card));
+  stroke: var(--c); stroke-width: 1.3; }
+.node text { font: 500 12px var(--mono); fill: var(--ink); }
+.node:hover rect, .node:focus-visible rect { stroke-width: 2.6; }
+.rule { stroke: var(--line); stroke-dasharray: 3 4; }
+.note { font: 11px var(--body); fill: var(--soft); }
+svg.picked .node { opacity: .5; }
+svg.picked .edge { opacity: .16; }
+svg.picked .node.on, svg.picked .node.sel { opacity: 1; }
+svg.picked .node.sel rect { fill: var(--c); stroke: var(--ink);
+  stroke-width: 2; }
+svg.picked .node.sel text { fill: var(--card); font-weight: 600; }
+svg.picked .edge.out { opacity: 1; stroke: var(--accent); stroke-width: 1.8; }
+svg.picked .edge.in { opacity: 1; stroke: var(--caller); stroke-width: 1.8;
+  stroke-dasharray: 5 3; }
+
+/* selected function */
+.panel { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 24px; background: var(--card); border: 1px solid var(--line);
+  border-radius: 8px; padding: 18px 20px; margin: 14px 0 0; }
+.panel h3 { font: 600 1.15rem var(--mono); margin: 0 0 2px; }
+.panel .where { font: .78rem var(--mono); color: var(--soft); }
+.panel .doc { margin: 10px 0 14px; }
+.rel { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px;
+  align-items: baseline; font-size: .85rem; }
+.rel dt { color: var(--soft); white-space: nowrap; }
+.rel dt.out::before, .rel dt.in::before { content: ""; display: inline-block;
+  width: 18px; margin-right: 6px; vertical-align: middle;
+  border-top: 2px solid var(--accent); }
+.rel dt.in::before { border-top: 2px dashed var(--caller); }
+.rel dd { margin: 0; display: flex; flex-wrap: wrap; gap: 5px; }
+.none { color: var(--soft); }
+.fn { font-size: .86em; color: var(--ink); background:
+  color-mix(in srgb, var(--accent) 10%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+  border-radius: 4px; padding: 0 5px; cursor: pointer; line-height: 1.5; }
+.fn:hover { border-color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+pre { margin: 0; font-size: .8rem; line-height: 1.5; overflow-x: auto;
+  white-space: pre; tab-size: 2; }
+.panel pre { border-left: 3px solid var(--line); padding-left: 14px; }
+
+/* lessons */
+main { padding: 44px 0 80px; display: grid; gap: 44px; }
+section > p, section > ul, section > table { max-width: 68ch; }
+section p { margin: 0 0 12px; }
+.kw { color: var(--kw); } .str { color: var(--str); }
+.com { color: var(--com); font-style: italic; }
+.num { color: var(--num); } .def { color: var(--accent); font-weight: 600; }
+.ref { color: var(--accent); }
+pre.src, pre.run { background: var(--card); border: 1px solid var(--line);
+  border-radius: 6px; padding: 12px 14px; margin: 12px 0 14px;
+  max-width: 84ch; }
+pre.run { border-left: 3px solid var(--accent); color: var(--ink); }
+pre.run b { color: var(--soft); font-weight: 400; }
+table { border-collapse: collapse; font-size: .9rem; margin: 10px 0 14px; }
+th, td { text-align: left; padding: 5px 16px 5px 0;
+  border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--soft); font-size: .8rem; }
+td code { white-space: nowrap; }
+footer { color: var(--soft); font-size: .85rem; padding: 0 0 40px; }
+@media (max-width: 820px) {
+  .panel { grid-template-columns: minmax(0, 1fr); }
+  h1 { font-size: 1.7rem; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1><code>core.py</code>, read from the bottom row up</h1>
+  <p class="lede">49 small functions and 47 calls between
+  them. Every other treatmint file (trees, Bayes, kNN, optimizers, skills)
+  imports this one. Click any function to see its code, what it calls and
+  what calls it.</p>
+</header>
+
+<div class="legend" id="legend"><button class="key g0" data-group="0"><i></i>Settings and input</button><button class="key g1" data-group="1"><i></i>Num and Sym</button><button class="key g2" data-group="2"><i></i>Tables</button><button class="key g3" data-group="3"><i></i>Summaries</button><button class="key g4" data-group="4"><i></i>Distance</button><button class="key g5" data-group="5"><i></i>Stats and experiments</button><button class="key g6" data-group="6"><i></i>Tests and command line</button></div>
+<figure id="graph">
+  <div class="graph"><svg viewBox="0 0 1150 790" role="img" style="min-width:943px" aria-label="Call graph of core.py: each arrow runs from a function down to one it calls. Leaves such as welford, stdev and entropy sit on the bottom row; xrank, which reaches most of the file, sits on top.">
+<defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0.5 L7.5,4 L0,7.5 z" fill="context-stroke"/></marker></defs>
+<path class="edge" data-a="settings" data-b="_file" marker-end="url(#arrow)" d="M89.3,596.0 C89.3,621.0 52.3,621.0 52.3,646.0"/>
+<path class="edge" data-a="settings" data-b="coerce" marker-end="url(#arrow)" d="M89.3,596.0 C89.3,621.0 126.4,621.0 126.4,646.0"/>
+<path class="edge" data-a="csv" data-b="coerce" marker-end="url(#arrow)" d="M275.3,596.0 C275.3,621.0 126.4,621.0 126.4,646.0"/>
+<path class="edge" data-a="data" data-b="csv" marker-end="url(#arrow)" d="M370.9,362.0 C370.9,465.0 275.3,465.0 275.3,568.0"/>
+<path class="edge" data-a="data" data-b="TbL" marker-end="url(#arrow)" d="M370.9,362.0 C370.9,387.0 426.4,387.0 426.4,412.0"/>
+<path class="edge" data-a="Col" data-b="Sym" marker-end="url(#arrow)" d="M346.8,596.0 C346.8,621.0 256.5,621.0 256.5,646.0"/>
+<path class="edge" data-a="Col" data-b="Num" marker-end="url(#arrow)" d="M346.8,596.0 C346.8,621.0 397.5,621.0 397.5,646.0"/>
+<path class="edge" data-a="TbL" data-b="Cols" marker-end="url(#arrow)" d="M426.4,440.0 C426.4,465.0 386.6,465.0 386.6,490.0"/>
+<path class="edge" data-a="TbL" data-b="add" marker-end="url(#arrow)" d="M426.4,440.0 C426.4,465.0 494.2,465.0 494.2,490.0"/>
+<path class="edge" data-a="Cols" data-b="Col" marker-end="url(#arrow)" d="M386.6,518.0 C386.6,543.0 346.8,543.0 346.8,568.0"/>
+<path class="edge" data-a="clone" data-b="TbL" marker-end="url(#arrow)" d="M454.0,362.0 C454.0,387.0 426.4,387.0 426.4,412.0"/>
+<path class="edge" data-a="adds" data-b="Num" marker-end="url(#arrow)" d="M561.3,440.0 C561.3,543.0 397.5,543.0 397.5,646.0"/>
+<path class="edge" data-a="adds" data-b="add" marker-end="url(#arrow)" d="M561.3,440.0 C561.3,465.0 494.2,465.0 494.2,490.0"/>
+<path class="edge" data-a="add" data-b="welford" marker-end="url(#arrow)" d="M494.2,518.0 C494.2,582.0 468.0,582.0 468.0,646.0"/>
+<path class="edge" data-a="add" data-b="count" marker-end="url(#arrow)" d="M494.2,518.0 C494.2,582.0 545.8,582.0 545.8,646.0"/>
+<path class="edge" data-a="add" data-b="mend" marker-end="url(#arrow)" d="M494.2,518.0 C494.2,543.0 469.6,543.0 469.6,568.0"/>
+<path class="edge" data-a="sub" data-b="add" marker-end="url(#arrow)" d="M494.2,440.0 C494.2,465.0 494.2,465.0 494.2,490.0"/>
+<path class="edge" data-a="mend" data-b="Num" marker-end="url(#arrow)" d="M469.6,596.0 C469.6,621.0 397.5,621.0 397.5,646.0"/>
+<path class="edge" data-a="div" data-b="stdev" marker-end="url(#arrow)" d="M859.0,596.0 C859.0,621.0 813.2,621.0 813.2,646.0"/>
+<path class="edge" data-a="div" data-b="entropy" marker-end="url(#arrow)" d="M859.0,596.0 C859.0,621.0 891.0,621.0 891.0,646.0"/>
+<path class="edge" data-a="norm" data-b="mid" marker-end="url(#arrow)" d="M872.9,518.0 C872.9,582.0 742.7,582.0 742.7,646.0"/>
+<path class="edge" data-a="norm" data-b="div" marker-end="url(#arrow)" d="M872.9,518.0 C872.9,543.0 859.0,543.0 859.0,568.0"/>
+<path class="edge" data-a="disty" data-b="norm" marker-end="url(#arrow)" d="M980.2,440.0 C980.2,465.0 872.9,465.0 872.9,490.0"/>
+<path class="edge" data-a="disty" data-b="minkowski" marker-end="url(#arrow)" d="M980.2,440.0 C980.2,543.0 983.4,543.0 983.4,646.0"/>
+<path class="edge" data-a="distx" data-b="minkowski" marker-end="url(#arrow)" d="M946.5,362.0 C946.5,504.0 983.4,504.0 983.4,646.0"/>
+<path class="edge" data-a="distx" data-b="dist1" marker-end="url(#arrow)" d="M946.5,362.0 C946.5,387.0 909.7,387.0 909.7,412.0"/>
+<path class="edge" data-a="dist1" data-b="norm" marker-end="url(#arrow)" d="M909.7,440.0 C909.7,465.0 872.9,465.0 872.9,490.0"/>
+<path class="edge" data-a="same" data-b="adds" marker-end="url(#arrow)" d="M650.1,362.0 C650.1,387.0 561.3,387.0 561.3,412.0"/>
+<path class="edge" data-a="same" data-b="mid" marker-end="url(#arrow)" d="M650.1,362.0 C650.1,504.0 742.7,504.0 742.7,646.0"/>
+<path class="edge" data-a="same" data-b="cliffs" marker-end="url(#arrow)" d="M650.1,362.0 C650.1,504.0 619.9,504.0 619.9,646.0"/>
+<path class="edge" data-a="same" data-b="ks" marker-end="url(#arrow)" d="M650.1,362.0 C650.1,504.0 683.1,504.0 683.1,646.0"/>
+<path class="edge" data-a="firsts" data-b="adds" marker-end="url(#arrow)" d="M643.8,284.0 C643.8,348.0 561.3,348.0 561.3,412.0"/>
+<path class="edge" data-a="firsts" data-b="mid" marker-end="url(#arrow)" d="M643.8,284.0 C643.8,465.0 742.7,465.0 742.7,646.0"/>
+<path class="edge" data-a="firsts" data-b="same" marker-end="url(#arrow)" d="M643.8,284.0 C643.8,309.0 650.1,309.0 650.1,334.0"/>
+<path class="edge" data-a="report" data-b="adds" marker-end="url(#arrow)" d="M620.9,206.0 C620.9,309.0 561.3,309.0 561.3,412.0"/>
+<path class="edge" data-a="report" data-b="mid" marker-end="url(#arrow)" d="M620.9,206.0 C620.9,426.0 742.7,426.0 742.7,646.0"/>
+<path class="edge" data-a="report" data-b="firsts" marker-end="url(#arrow)" d="M620.9,206.0 C620.9,231.0 643.8,231.0 643.8,256.0"/>
+<path class="edge" data-a="xval" data-b="shuffle" marker-end="url(#arrow)" d="M406.4,596.0 C406.4,621.0 327.0,621.0 327.0,646.0"/>
+<path class="edge" data-a="acc" data-b="mean" marker-end="url(#arrow)" d="M219.4,596.0 C219.4,621.0 196.9,621.0 196.9,646.0"/>
+<path class="edge" data-a="csvs" data-b="data" marker-end="url(#arrow)" d="M411.0,284.0 C411.0,309.0 370.9,309.0 370.9,334.0"/>
+<path class="edge" data-a="rank" data-b="report" marker-end="url(#arrow)" d="M536.1,128.0 C536.1,153.0 620.9,153.0 620.9,178.0"/>
+<path class="edge" data-a="xrank" data-b="xval" marker-end="url(#arrow)" d="M451.2,50.0 C451.2,309.0 406.4,309.0 406.4,568.0"/>
+<path class="edge" data-a="xrank" data-b="csvs" marker-end="url(#arrow)" d="M451.2,50.0 C451.2,153.0 411.0,153.0 411.0,256.0"/>
+<path class="edge" data-a="xrank" data-b="rank" marker-end="url(#arrow)" d="M451.2,50.0 C451.2,75.0 536.1,75.0 536.1,100.0"/>
+<path class="edge" data-a="halves" data-b="clone" marker-end="url(#arrow)" d="M481.5,284.0 C481.5,309.0 454.0,309.0 454.0,334.0"/>
+<path class="edge" data-a="test_h" data-b="test_help" marker-end="url(#arrow)" d="M1083.1,596.0 C1083.1,621.0 1083.1,621.0 1083.1,646.0"/>
+<path class="edge" data-a="cli" data-b="coerce" marker-end="url(#arrow)" d="M163.5,596.0 C163.5,621.0 126.4,621.0 126.4,646.0"/>
+<line class="rule" x1="24" x2="1125.9" y1="714.0" y2="714.0"/>
+<text class="note" x="24" y="728.0">neither call nor are called by other functions in core.py</text>
+<g class="node g0" data-fn="_file" tabindex="0" role="button" aria-label="_file"><rect x="24.0" y="648.0" width="56.5" height="26" rx="5"/><text x="52.3" y="665.0" text-anchor="middle">_file</text></g>
+<g class="node g0" data-fn="settings" tabindex="0" role="button" aria-label="settings"><rect x="50.1" y="570.0" width="78.4" height="26" rx="5"/><text x="89.3" y="587.0" text-anchor="middle">settings</text></g>
+<g class="node g0" data-fn="coerce" tabindex="0" role="button" aria-label="coerce"><rect x="94.5" y="648.0" width="63.8" height="26" rx="5"/><text x="126.4" y="665.0" text-anchor="middle">coerce</text></g>
+<g class="node g0" data-fn="csv" tabindex="0" role="button" aria-label="csv"><rect x="254.3" y="570.0" width="41.9" height="26" rx="5"/><text x="275.3" y="587.0" text-anchor="middle">csv</text></g>
+<g class="node g0" data-fn="data" tabindex="0" role="button" aria-label="data"><rect x="346.3" y="336.0" width="49.2" height="26" rx="5"/><text x="370.9" y="353.0" text-anchor="middle">data</text></g>
+<g class="node g0" data-fn="mean" tabindex="0" role="button" aria-label="mean"><rect x="172.3" y="648.0" width="49.2" height="26" rx="5"/><text x="196.9" y="665.0" text-anchor="middle">mean</text></g>
+<g class="node g0" data-fn="shuffle" tabindex="0" role="button" aria-label="shuffle"><rect x="291.4" y="648.0" width="71.1" height="26" rx="5"/><text x="327.0" y="665.0" text-anchor="middle">shuffle</text></g>
+<g class="node g1" data-fn="Sym" tabindex="0" role="button" aria-label="Sym"><rect x="235.5" y="648.0" width="41.9" height="26" rx="5"/><text x="256.5" y="665.0" text-anchor="middle">Sym</text></g>
+<g class="node g1" data-fn="Num" tabindex="0" role="button" aria-label="Num"><rect x="376.5" y="648.0" width="41.9" height="26" rx="5"/><text x="397.5" y="665.0" text-anchor="middle">Num</text></g>
+<g class="node g1" data-fn="welford" tabindex="0" role="button" aria-label="welford"><rect x="432.4" y="648.0" width="71.1" height="26" rx="5"/><text x="468.0" y="665.0" text-anchor="middle">welford</text></g>
+<g class="node g1" data-fn="count" tabindex="0" role="button" aria-label="count"><rect x="517.5" y="648.0" width="56.5" height="26" rx="5"/><text x="545.8" y="665.0" text-anchor="middle">count</text></g>
+<g class="node g1" data-fn="stdev" tabindex="0" role="button" aria-label="stdev"><rect x="784.9" y="648.0" width="56.5" height="26" rx="5"/><text x="813.2" y="665.0" text-anchor="middle">stdev</text></g>
+<g class="node g1" data-fn="entropy" tabindex="0" role="button" aria-label="entropy"><rect x="855.4" y="648.0" width="71.1" height="26" rx="5"/><text x="891.0" y="665.0" text-anchor="middle">entropy</text></g>
+<g class="node g2" data-fn="Col" tabindex="0" role="button" aria-label="Col"><rect x="325.9" y="570.0" width="41.9" height="26" rx="5"/><text x="346.8" y="587.0" text-anchor="middle">Col</text></g>
+<g class="node g2" data-fn="TbL" tabindex="0" role="button" aria-label="TbL"><rect x="405.5" y="414.0" width="41.9" height="26" rx="5"/><text x="426.4" y="431.0" text-anchor="middle">TbL</text></g>
+<g class="node g2" data-fn="Cols" tabindex="0" role="button" aria-label="Cols"><rect x="362.0" y="492.0" width="49.2" height="26" rx="5"/><text x="386.6" y="509.0" text-anchor="middle">Cols</text></g>
+<g class="node g2" data-fn="clone" tabindex="0" role="button" aria-label="clone"><rect x="425.7" y="336.0" width="56.5" height="26" rx="5"/><text x="454.0" y="353.0" text-anchor="middle">clone</text></g>
+<g class="node g3" data-fn="adds" tabindex="0" role="button" aria-label="adds"><rect x="536.7" y="414.0" width="49.2" height="26" rx="5"/><text x="561.3" y="431.0" text-anchor="middle">adds</text></g>
+<g class="node g3" data-fn="add" tabindex="0" role="button" aria-label="add"><rect x="466.0" y="492.0" width="56.5" height="26" rx="5"/><text x="494.2" y="509.0" text-anchor="middle">add ↻</text></g>
+<g class="node g3" data-fn="sub" tabindex="0" role="button" aria-label="sub"><rect x="473.3" y="414.0" width="41.9" height="26" rx="5"/><text x="494.2" y="431.0" text-anchor="middle">sub</text></g>
+<g class="node g3" data-fn="mend" tabindex="0" role="button" aria-label="mend"><rect x="445.0" y="570.0" width="49.2" height="26" rx="5"/><text x="469.6" y="587.0" text-anchor="middle">mend</text></g>
+<g class="node g3" data-fn="size" tabindex="0" role="button" aria-label="size"><rect x="106.8" y="740.0" width="49.2" height="26" rx="5"/><text x="131.4" y="757.0" text-anchor="middle">size</text></g>
+<g class="node g3" data-fn="mid" tabindex="0" role="button" aria-label="mid"><rect x="714.4" y="648.0" width="56.5" height="26" rx="5"/><text x="742.7" y="665.0" text-anchor="middle">mid ↻</text></g>
+<g class="node g3" data-fn="div" tabindex="0" role="button" aria-label="div"><rect x="830.7" y="570.0" width="56.5" height="26" rx="5"/><text x="859.0" y="587.0" text-anchor="middle">div ↻</text></g>
+<g class="node g3" data-fn="norm" tabindex="0" role="button" aria-label="norm"><rect x="848.3" y="492.0" width="49.2" height="26" rx="5"/><text x="872.9" y="509.0" text-anchor="middle">norm</text></g>
+<g class="node g3" data-fn="fold" tabindex="0" role="button" aria-label="fold"><rect x="238.9" y="740.0" width="49.2" height="26" rx="5"/><text x="263.5" y="757.0" text-anchor="middle">fold</text></g>
+<g class="node g4" data-fn="minkowski" tabindex="0" role="button" aria-label="minkowski"><rect x="940.5" y="648.0" width="85.7" height="26" rx="5"/><text x="983.4" y="665.0" text-anchor="middle">minkowski</text></g>
+<g class="node g4" data-fn="disty" tabindex="0" role="button" aria-label="disty"><rect x="952.0" y="414.0" width="56.5" height="26" rx="5"/><text x="980.2" y="431.0" text-anchor="middle">disty</text></g>
+<g class="node g4" data-fn="distx" tabindex="0" role="button" aria-label="distx"><rect x="918.3" y="336.0" width="56.5" height="26" rx="5"/><text x="946.5" y="353.0" text-anchor="middle">distx</text></g>
+<g class="node g4" data-fn="dist1" tabindex="0" role="button" aria-label="dist1"><rect x="881.5" y="414.0" width="56.5" height="26" rx="5"/><text x="909.7" y="431.0" text-anchor="middle">dist1</text></g>
+<g class="node g5" data-fn="cliffs" tabindex="0" role="button" aria-label="cliffs"><rect x="588.0" y="648.0" width="63.8" height="26" rx="5"/><text x="619.9" y="665.0" text-anchor="middle">cliffs</text></g>
+<g class="node g5" data-fn="ks" tabindex="0" role="button" aria-label="ks"><rect x="665.8" y="648.0" width="34.6" height="26" rx="5"/><text x="683.1" y="665.0" text-anchor="middle">ks</text></g>
+<g class="node g5" data-fn="same" tabindex="0" role="button" aria-label="same"><rect x="625.5" y="336.0" width="49.2" height="26" rx="5"/><text x="650.1" y="353.0" text-anchor="middle">same</text></g>
+<g class="node g5" data-fn="firsts" tabindex="0" role="button" aria-label="firsts"><rect x="611.9" y="258.0" width="63.8" height="26" rx="5"/><text x="643.8" y="275.0" text-anchor="middle">firsts</text></g>
+<g class="node g5" data-fn="report" tabindex="0" role="button" aria-label="report"><rect x="589.0" y="180.0" width="63.8" height="26" rx="5"/><text x="620.9" y="197.0" text-anchor="middle">report</text></g>
+<g class="node g5" data-fn="abcd" tabindex="0" role="button" aria-label="abcd"><rect x="370.9" y="740.0" width="49.2" height="26" rx="5"/><text x="395.5" y="757.0" text-anchor="middle">abcd</text></g>
+<g class="node g5" data-fn="auc" tabindex="0" role="button" aria-label="auc"><rect x="502.9" y="740.0" width="41.9" height="26" rx="5"/><text x="523.9" y="757.0" text-anchor="middle">auc</text></g>
+<g class="node g5" data-fn="xval" tabindex="0" role="button" aria-label="xval"><rect x="381.8" y="570.0" width="49.2" height="26" rx="5"/><text x="406.4" y="587.0" text-anchor="middle">xval</text></g>
+<g class="node g5" data-fn="acc" tabindex="0" role="button" aria-label="acc"><rect x="198.4" y="570.0" width="41.9" height="26" rx="5"/><text x="219.4" y="587.0" text-anchor="middle">acc</text></g>
+<g class="node g5" data-fn="csvs" tabindex="0" role="button" aria-label="csvs"><rect x="386.4" y="258.0" width="49.2" height="26" rx="5"/><text x="411.0" y="275.0" text-anchor="middle">csvs</text></g>
+<g class="node g5" data-fn="rank" tabindex="0" role="button" aria-label="rank"><rect x="511.5" y="102.0" width="49.2" height="26" rx="5"/><text x="536.1" y="119.0" text-anchor="middle">rank</text></g>
+<g class="node g5" data-fn="xrank" tabindex="0" role="button" aria-label="xrank"><rect x="422.9" y="24.0" width="56.5" height="26" rx="5"/><text x="451.2" y="41.0" text-anchor="middle">xrank</text></g>
+<g class="node g5" data-fn="showends" tabindex="0" role="button" aria-label="showends"><rect x="627.6" y="740.0" width="78.4" height="26" rx="5"/><text x="666.8" y="757.0" text-anchor="middle">showends</text></g>
+<g class="node g5" data-fn="halves" tabindex="0" role="button" aria-label="halves"><rect x="449.6" y="258.0" width="63.8" height="26" rx="5"/><text x="481.5" y="275.0" text-anchor="middle">halves</text></g>
+<g class="node g6" data-fn="test_help" tabindex="0" role="button" aria-label="test_help"><rect x="1040.2" y="648.0" width="85.7" height="26" rx="5"/><text x="1083.1" y="665.0" text-anchor="middle">test_help</text></g>
+<g class="node g6" data-fn="test_h" tabindex="0" role="button" aria-label="test_h"><rect x="1051.2" y="570.0" width="63.8" height="26" rx="5"/><text x="1083.1" y="587.0" text-anchor="middle">test_h</text></g>
+<g class="node g6" data-fn="test_tests" tabindex="0" role="button" aria-label="test_tests"><rect x="788.9" y="740.0" width="93.0" height="26" rx="5"/><text x="835.4" y="757.0" text-anchor="middle">test_tests</text></g>
+<g class="node g6" data-fn="test_all" tabindex="0" role="button" aria-label="test_all"><rect x="964.7" y="740.0" width="78.4" height="26" rx="5"/><text x="1003.9" y="757.0" text-anchor="middle">test_all</text></g>
+<g class="node g6" data-fn="cli" tabindex="0" role="button" aria-label="cli"><rect x="142.5" y="570.0" width="41.9" height="26" rx="5"/><text x="163.5" y="587.0" text-anchor="middle">cli</text></g>
+</svg></div>
+  <figcaption>Each arrow runs from a function down to one it calls, so
+  the bottom row needs nothing else in the file and each row above uses
+  only rows below it. &#8635; marks a function that calls itself. Colours
+  follow the sections of the file. With a function selected, solid lines
+  are its calls and dashed lines are its callers.</figcaption>
+</figure>
+
+<div class="panel" id="panel" aria-live="polite">
+  <div>
+    <h3 id="p-name"></h3>
+    <div class="where" id="p-where"></div>
+    <p class="doc" id="p-doc"></p>
+    <dl class="rel">
+      <dt class="out">calls</dt><dd id="p-calls"></dd>
+      <dt class="in">called by</dt><dd id="p-callers"></dd>
+      <dt>reaches</dt><dd id="p-reach"></dd>
+    </dl>
+  </div>
+  <pre><code id="p-src"></code></pre>
+</div>
+
+<main>
+<section>
+  <h2><small>row 0</small>The data: a header that says what to do</h2>
+  <p>Everything starts from a csv file whose first line names the
+  columns. The names carry the instructions. This is
+  <code>auto93.csv</code>, 398 cars:</p>
+  <pre class="run">Clndrs,Volume,HpX,Model,origin,Lbs-,Acc+,Mpg+
+8,304,193,70,1,4732,18.5,10</pre>
+  <table>
+    <tr><th>In the name</th><th>Means</th><th>Here</th></tr>
+    <tr><td>starts upper case</td><td>numbers, summarized by a Num</td>
+        <td><code>Clndrs</code>, <code>Lbs-</code></td></tr>
+    <tr><td>starts lower case</td><td>symbols, summarized by a Sym</td>
+        <td><code>origin</code></td></tr>
+    <tr><td>ends in <code>+</code> or <code>-</code></td>
+        <td>a goal to maximize or minimize (a y column)</td>
+        <td><code>Mpg+</code>, <code>Lbs-</code></td></tr>
+    <tr><td>ends in <code>!</code></td><td>the class to predict</td>
+        <td>none in this file</td></tr>
+    <tr><td>ends in <code>X</code></td><td>ignore this column</td>
+        <td><code>HpX</code></td></tr>
+  </table>
+  <p>So this file has 8 columns: 4 x columns to
+  reason from, 3 y columns to optimize, and one to skip.</p>
+</section>
+
+<section>
+  <h2><small>row 1</small>Two summaries, with no classes</h2>
+  <p>A column is never stored. It is summarized as it streams past. A
+  <button class="fn" data-fn="Sym">Sym</button> is a plain dict of counts. A <button class="fn" data-fn="Num">Num</button> is a plain tuple
+  <code>(n, mu, m2)</code>: how many, their mean, and the sum of squared
+  differences from the mean.</p>
+  <pre class="src"><code><span class="ref">Sym</span> = dict
+
+<span class="ref">Num</span> = <span class="kw">lambda</span>: (<span class="num">0</span>,<span class="num">0</span>,<span class="num">0</span>)
+
+<span class="kw">def</span> <span class="def">welford</span>(num: NUM, v: float, inc: int = <span class="num">1</span>) -&gt; NUM:
+  <span class="str">"Num after adding v (inc=1) or taking it away (inc=-1)."</span>
+  n, mu, m2 = num; n += inc; d = v - mu; mu += inc*d/(n <span class="kw">or</span> <span class="num">1</span>)
+  <span class="kw">return</span> n, mu, m2 + inc*d*(v - mu)
+
+<span class="kw">def</span> <span class="def">count</span>(sym: SYM, v: Atom, inc: int = <span class="num">1</span>) -&gt; SYM:
+  sym[v] = sym.get(v, <span class="num">0</span>) + inc; <span class="kw">return</span> sym
+
+<span class="kw">def</span> <span class="def">stdev</span>(num: NUM) -&gt; float:
+  n, _, m2 = num; <span class="kw">return</span> <span class="num">0</span> <span class="kw">if</span> n&lt;<span class="num">2</span> <span class="kw">else</span> (m2/(n-<span class="num">1</span>))**<span class="num">.5</span>
+
+<span class="kw">def</span> <span class="def">entropy</span>(sym: SYM) -&gt; float:
+  N = sum(sym.values())
+  <span class="kw">return</span> sum(v/N * math.log2(N/v) <span class="kw">for</span> v <span class="kw">in</span> sym.values() <span class="kw">if</span> v&gt;<span class="num">0</span>)</code></pre>
+  <p><button class="fn" data-fn="welford">welford</button> updates a Num one value at a time, so the mean and
+  standard deviation never need a second pass over the data. <button class="fn" data-fn="count">count</button>
+  does the same job for a Sym. Both take <code>inc=-1</code> to take a
+  value away again. <button class="fn" data-fn="stdev">stdev</button> and <button class="fn" data-fn="entropy">entropy</button> read the spread back out.
+  These four sit on the bottom row of the graph because they call
+  nothing else. After reading all
+  398 rows:</p>
+  <pre class="run"><b>Mpg+    </b>(398, 23.84, 27618.34)
+<b>        </b>mean 23.8, stdev 8.34
+<b>origin  </b>{1: 249, 2: 70, 3: 79}
+<b>        </b>mode 1, entropy 1.33 bits</pre>
+</section>
+
+<section>
+  <h2><small>row 2</small>Three verbs that work on anything</h2>
+  <p>The rest of the code never asks whether it holds a Num or a Sym. It
+  calls <button class="fn" data-fn="add">add</button>, <button class="fn" data-fn="mid">mid</button> or <button class="fn" data-fn="div">div</button>, and each one looks at the shape of
+  its argument with <code>match</code>: a tuple is a Num, a dict is a Sym,
+  and the last two cases are a table and its columns.</p>
+  <pre class="src"><code><span class="kw">def</span> <span class="def">add</span>(i: Any, v: Any, inc: int = <span class="num">1</span>) -&gt; Any:
+  <span class="str">"Add v (or with inc=-1, remove it): Num, Sym, table, or columns."</span>
+  <span class="kw">if</span> v == <span class="str">"?"</span>: <span class="kw">return</span> i
+  <span class="kw">match</span> i:
+    <span class="kw">case</span> tuple():   i = <span class="ref">welford</span>(i, v, inc)
+    <span class="kw">case</span> dict():    <span class="ref">count</span>(i, v, inc)
+    <span class="kw">case</span> o(rows=_):
+      <span class="kw">if</span> inc &gt; <span class="num">0</span>: i.rows += [v]
+      <span class="ref">add</span>(i.cols, v, inc)
+    <span class="kw">case</span> o(all=_):  i.all = [<span class="ref">add</span>(c,x,inc) <span class="kw">for</span> c,x <span class="kw">in</span> zip(i.all, v)]
+  <span class="kw">return</span> i <span class="kw">if</span> inc &gt; <span class="num">0</span> <span class="kw">else</span> <span class="ref">mend</span>(i, v)
+
+<span class="kw">def</span> <span class="def">sub</span>(i: Any, v: Any) -&gt; Any: <span class="kw">return</span> <span class="ref">add</span>(i, v, -<span class="num">1</span>)
+
+<span class="kw">def</span> <span class="def">mend</span>(i: Any, v: Any) -&gt; Any:
+  <span class="str">"After removing v: drop its row, reset what fell to zero or below."</span>
+  <span class="kw">match</span> i:
+    <span class="kw">case</span> (n,mu,m2): <span class="kw">return</span> (n, mu, max(<span class="num">0</span>, m2)) <span class="kw">if</span> n &gt; <span class="num">0</span> <span class="kw">else</span> <span class="ref">Num</span>()
+    <span class="kw">case</span> dict():
+      <span class="kw">if</span> i.get(v, <span class="num">1</span>) &lt;= <span class="num">0</span>: <span class="kw">del</span> i[v]
+    <span class="kw">case</span> o(rows=_): i.rows.remove(v)
+  <span class="kw">return</span> i
+
+<span class="kw">def</span> <span class="def">mid</span>(i: Any) -&gt; Any:
+  <span class="kw">match</span> i:
+    <span class="kw">case</span> (_,mu,_) : <span class="kw">return</span> mu
+    <span class="kw">case</span> dict()   : <span class="kw">return</span> max(i, key=i.get)
+    <span class="kw">case</span> o(cols=_): <span class="kw">return</span> <span class="ref">mid</span>(i.cols)
+    <span class="kw">case</span> o(all=_) : <span class="kw">return</span> [<span class="ref">mid</span>(col) <span class="kw">for</span> col <span class="kw">in</span> i.all]
+
+<span class="kw">def</span> <span class="def">div</span>(i: Any) -&gt; Any:
+  <span class="kw">match</span> i:
+    <span class="kw">case</span> tuple()  : <span class="kw">return</span> <span class="ref">stdev</span>(i)
+    <span class="kw">case</span> dict()   : <span class="kw">return</span> <span class="ref">entropy</span>(i)
+    <span class="kw">case</span> o(cols=_): <span class="kw">return</span> <span class="ref">div</span>(i.cols)
+    <span class="kw">case</span> o(all=_) : <span class="kw">return</span> [<span class="ref">div</span>(col) <span class="kw">for</span> col <span class="kw">in</span> i.all]</code></pre>
+  <p>That is why these three are marked &#8635; in the graph. Adding a
+  row to a table adds it to the table's columns, which adds each cell to
+  its Num or Sym. One call fans out through four shapes. Note that a Num
+  is immutable, so <button class="fn" data-fn="add">add</button> returns the new tuple and callers must keep
+  the result. <button class="fn" data-fn="adds">adds</button> does that for a whole list.</p>
+  <p>Removal is the same walk with <code>inc=-1</code>, which is all
+  <button class="fn" data-fn="sub">sub</button> does. Subtraction can leave debris, so <button class="fn" data-fn="add">add</button> finishes a
+  removal by calling <button class="fn" data-fn="mend">mend</button>: drop the row from the table, delete a
+  count that reached zero, reset a Num that ran empty.</p>
+  <p><button class="fn" data-fn="fold">fold</button> is the same idea for whole summaries: it merges two Nums or
+  two Syms, or with <code>inc=-1</code> subtracts one from the other.
+  Tree learners use it to slide a split point along a column without
+  recounting.</p>
+</section>
+
+<section>
+  <h2><small>row 3</small>Tables</h2>
+  <p>A table is its rows plus one summary per column. <button class="fn" data-fn="Cols">Cols</button> reads the
+  header once, makes a <button class="fn" data-fn="Col">Col</button> for each name, and remembers which column
+  positions are x, which are y (and whether to maximize), and which is
+  the class.</p>
+  <pre class="src"><code><span class="kw">def</span> <span class="def">Col</span>(s: str) -&gt; COL: <span class="kw">return</span> (<span class="ref">Num</span> <span class="kw">if</span> s[<span class="num">0</span>].isupper() <span class="kw">else</span> <span class="ref">Sym</span>)()
+
+<span class="kw">def</span> <span class="def">Cols</span>(names: list[str]) -&gt; o:
+  i = o(names=names, all=[], x={}, y={}, klass=<span class="kw">None</span>)
+  <span class="kw">for</span> at,s <span class="kw">in</span> enumerate(names):
+    i.all += [<span class="ref">Col</span>(s)]
+    <span class="kw">if</span> s[-<span class="num">1</span>] <span class="kw">not</span> <span class="kw">in</span> <span class="str">"+-!X"</span>: i.x[at] = <span class="num">1</span>
+    <span class="kw">if</span> s[-<span class="num">1</span>]     <span class="kw">in</span> <span class="str">"+-"</span>  : i.y[at] = s[-<span class="num">1</span>] != <span class="str">"-"</span>
+    <span class="kw">if</span> s[-<span class="num">1</span>] == <span class="str">"!"</span>       : i.klass = at
+  <span class="kw">return</span> i
+
+<span class="kw">def</span> <span class="def">TbL</span>(src: Iterable[Row]) -&gt; o:
+  src = iter(src)
+  i = o(rows=[], cols=<span class="ref">Cols</span>(next(src)))
+  <span class="kw">for</span> row <span class="kw">in</span> src: <span class="ref">add</span>(i, row)
+  <span class="kw">return</span> i
+
+<span class="kw">def</span> <span class="def">clone</span>(tbl: o, rows: Rows = []) -&gt; o:
+  <span class="kw">return</span> <span class="ref">TbL</span>([tbl.cols.names] + rows)</code></pre>
+  <p><button class="fn" data-fn="TbL">TbL</button> takes any iterator whose first item is the header, so the
+  same function loads a file (<button class="fn" data-fn="data">data</button> feeds it <button class="fn" data-fn="csv">csv</button>) and builds a
+  table from rows already in memory (<button class="fn" data-fn="clone">clone</button>). Cloning is how every
+  learner in the other files makes a sub-table: same header, some of the
+  rows, fresh summaries.</p>
+</section>
+
+<section>
+  <h2><small>row 4</small>Distance, to other rows and to heaven</h2>
+  <p><button class="fn" data-fn="norm">norm</button> turns a number into 0..1 using the column's own mean and
+  standard deviation, squashed through a logistic. Once every column
+  speaks 0..1, columns can be combined.</p>
+  <pre class="src"><code><span class="kw">def</span> <span class="def">norm</span>(i: NUM, v: Atom) -&gt; Atom:
+  <span class="str">"Squash v to 0..1 with a logistic of its z-score."</span>
+  <span class="kw">if</span> v==<span class="str">"?"</span>: <span class="kw">return</span> v
+  z = (v - <span class="ref">mid</span>(i)) / (<span class="ref">div</span>(i) + <span class="num">1e-32</span>)
+  <span class="kw">return</span> <span class="num">1</span> / (<span class="num">1</span> + math.exp(-<span class="num">1.7</span> * max(-<span class="num">3</span>, min(<span class="num">3</span>, z))))
+
+<span class="kw">def</span> <span class="def">dist1</span>(col: COL, a: Atom, b: Atom) -&gt; float:
+  <span class="str">"Distance between two values of one column, 0..1."</span>
+  <span class="kw">if</span> a==b==<span class="str">"?"</span>: <span class="kw">return</span> <span class="num">1</span>
+  <span class="kw">if</span> type(col) <span class="kw">is</span> dict: <span class="kw">return</span> a != b
+  a,b = <span class="ref">norm</span>(col,a), <span class="ref">norm</span>(col,b)
+  a = a <span class="kw">if</span> a!=<span class="str">"?"</span> <span class="kw">else</span> (<span class="num">0</span> <span class="kw">if</span> b&gt;<span class="num">.5</span> <span class="kw">else</span> <span class="num">1</span>)
+  b = b <span class="kw">if</span> b!=<span class="str">"?"</span> <span class="kw">else</span> (<span class="num">0</span> <span class="kw">if</span> a&gt;<span class="num">.5</span> <span class="kw">else</span> <span class="num">1</span>)
+  <span class="kw">return</span> abs(a-b)
+
+<span class="kw">def</span> <span class="def">minkowski</span>(xs: Iterable[float]) -&gt; float:
+  n,d = <span class="num">0</span>,<span class="num">0</span>
+  <span class="kw">for</span> x <span class="kw">in</span> xs: n += <span class="num">1</span>; d += x**the.p
+  <span class="kw">return</span> (d/n)**(<span class="num">1</span>/the.p)
+
+<span class="kw">def</span> <span class="def">distx</span>(tbl: o, r1: Row, r2: Row) -&gt; float:
+  <span class="kw">return</span> <span class="ref">minkowski</span>(<span class="ref">dist1</span>(tbl.cols.all[at],r1[at],r2[at])
+                   <span class="kw">for</span> at <span class="kw">in</span> tbl.cols.x)
+
+<span class="kw">def</span> <span class="def">disty</span>(tbl: o, row: Row) -&gt; float:
+  <span class="str">"Distance from a row's y values to the best y values."</span>
+  <span class="kw">return</span> <span class="ref">minkowski</span>(abs(<span class="ref">norm</span>(tbl.cols.all[at],row[at]) - goal)
+                   <span class="kw">for</span> at,goal <span class="kw">in</span> tbl.cols.y.items())</code></pre>
+  <p><button class="fn" data-fn="distx">distx</button> answers how alike two rows are on their x columns, and
+  kNN and clustering are built on it. <button class="fn" data-fn="disty">disty</button> answers a different
+  question: how far is this one row from the best possible y values,
+  1 for each column to maximize and 0 for each to minimize. It collapses
+  several goals into a single number where smaller is better, and that
+  number is what the optimizers and trees in the other files chase.</p>
+  <pre class="run"><b>best   </b>[4, 90, 48, 78, 2, 1985, 21.5, 40]   <b>disty</b> 0.0746
+<b>worst  </b>[8, 455, 225, 73, 1, 4951, 11, 10]   <b>disty</b> 0.956
+<b>distx between them</b> 0.79</pre>
+  <p>The best car is light, quick and frugal. The worst is heavy, slow
+  and thirsty. Nobody told the code which columns matter beyond the
+  <code>+</code> and <code>-</code> in the header.</p>
+</section>
+
+<section>
+  <h2><small>row 5</small>Are two sets of numbers the same?</h2>
+  <p>Learners here are stochastic, so comparing them means comparing
+  samples. <button class="fn" data-fn="same">same</button> says two samples are indistinguishable if their
+  means are within <code>the.eps</code>, or failing that if two
+  non-parametric tests both find nothing: <button class="fn" data-fn="cliffs">cliffs</button> (how often values
+  in one list beat values in the other) and <button class="fn" data-fn="ks">ks</button> (the widest gap
+  between the two cumulative distributions).</p>
+  <pre class="src"><code><span class="kw">def</span> <span class="def">cliffs</span>(xs: Nums, ys: Nums) -&gt; float:
+  <span class="str">"Cliff's delta, 0..1: 0 = neither list tends to be bigger. ys sorted."</span>
+  m = len(ys)
+  gt = sum(bisect_left(ys, x)      <span class="kw">for</span> x <span class="kw">in</span> xs)
+  lt = sum(m - bisect_right(ys, x) <span class="kw">for</span> x <span class="kw">in</span> xs)
+  <span class="kw">return</span> abs(gt - lt) / (len(xs) * m)
+
+<span class="kw">def</span> <span class="def">ks</span>(xs: Nums, ys: Nums) -&gt; float:
+  <span class="str">"KS: biggest CDF gap / 95% critical value (&gt; the.ks: differ). Sorted."</span>
+  n, m = len(xs), len(ys)
+  gap = <span class="kw">lambda</span> v: abs(bisect_right(xs,v)/n - bisect_right(ys,v)/m)
+  <span class="kw">return</span> max(map(gap, xs + ys)) / sqrt((n + m) / (n * m))
+
+<span class="kw">def</span> <span class="def">same</span>(xs: Nums, ys: Nums, eps: float | <span class="kw">None</span> = <span class="kw">None</span>) -&gt; bool:
+  <span class="str">"Same if means within eps, or small Cliff's effect and KS alike."</span>
+  eps = the.eps <span class="kw">if</span> eps <span class="kw">is</span> <span class="kw">None</span> <span class="kw">else</span> eps
+  <span class="kw">if</span> abs(<span class="ref">mid</span>(<span class="ref">adds</span>(xs)) - <span class="ref">mid</span>(<span class="ref">adds</span>(ys))) &lt;= eps: <span class="kw">return</span> <span class="kw">True</span>
+  xs, ys = sorted(xs), sorted(ys)          <span class="com"># cliffs and ks need sorted</span>
+  <span class="kw">return</span> <span class="ref">cliffs</span>(xs, ys) &lt;= the.cliffs <span class="kw">and</span> <span class="ref">ks</span>(xs, ys) &lt;= the.ks</code></pre>
+  <p>Take three samples of 50 numbers: <code>a</code> and <code>b</code>
+  both drawn from a bell curve centred on 10 with standard deviation 2,
+  and <code>c</code> from the same curve moved to 12. With the default
+  settings from the file's docstring (and random seed 1):</p>
+  <pre class="run"><b>same(a, b)  </b>True
+<b>same(a, c)  </b>False</pre>
+  <p>No such test is perfect. Repeating this with seeds 0 to 199, 17 of
+  the 200 same-curve pairs (about 8%) were called different.</p>
+  <p><button class="fn" data-fn="firsts">firsts</button> lifts this to many treatments: find the one with the
+  best mean, then return it along with every treatment that is
+  <button class="fn" data-fn="same">same</button> as it. Ties share first place.</p>
+</section>
+
+<section>
+  <h2><small>rows 6, 7</small>Experiments that print their own scoreboard</h2>
+  <p>The top of the graph is a rig for racing treatments over many data
+  sets. Reading down from <button class="fn" data-fn="xrank">xrank</button>:</p>
+  <table>
+    <tr><th>Function</th><th>Adds</th></tr>
+    <tr><td><button class="fn" data-fn="xrank">xrank</button></td><td>loads each data set (<button class="fn" data-fn="csvs">csvs</button>) and runs a
+        5 by 5 cross-validation (<button class="fn" data-fn="xval">xval</button>) of your function on it</td></tr>
+    <tr><td><button class="fn" data-fn="rank">rank</button></td><td>collects <code>(treatment, score)</code>
+        pairs per data set, and restores the settings afterwards</td></tr>
+    <tr><td><button class="fn" data-fn="report">report</button></td><td>prints one line per data set with
+        <code>!</code> on the treatments that came <button class="fn" data-fn="firsts">firsts</button>, then the
+        percent of data sets each treatment won</td></tr>
+  </table>
+  <pre class="src"><code><span class="kw">def</span> <span class="def">rank</span>(one: Callable, datas: Iterable[tuple[str, Any]],
+         more: bool = <span class="kw">True</span>, f: Callable = <span class="kw">lambda</span> x: f"{x:.3g}",
+         eps: float | <span class="kw">None</span> = <span class="kw">None</span>) -&gt; dict[str, int]:
+  <span class="str">"Rank rxs per (name,x) in datas, via one(x) -&gt; (rx,score)s. Keeps `the`."</span>
+  old = dict(vars(the))
+  <span class="kw">def</span> <span class="def">each</span>():
+    <span class="kw">for</span> name, x <span class="kw">in</span> datas:
+      got = {}
+      <span class="kw">for</span> rx, s <span class="kw">in</span> one(x): got.setdefault(rx, []).append(s)
+      <span class="kw">yield</span> name, got
+  <span class="kw">try</span>: <span class="kw">return</span> <span class="ref">report</span>(each, more, f, eps)
+  <span class="kw">finally</span>: vars(the).update(old)
+
+<span class="kw">def</span> <span class="def">xrank</span>(one: Callable, fs: list[str] = CLASSIFY10,
+          rows: Callable | <span class="kw">None</span> = <span class="kw">None</span>,
+          f: Callable = <span class="kw">lambda</span> x: f"{<span class="num">100</span>*x:.0f}",
+          **kw) -&gt; dict[str, int]:
+  <span class="str">"rank csvs(fs), 5x5 xval of rows(t); one(t,train,test) -&gt; (rx,score)s."</span>
+  <span class="kw">def</span> <span class="def">cv</span>(t):
+    <span class="kw">for</span> train, test <span class="kw">in</span> <span class="ref">xval</span>(rows(t) <span class="kw">if</span> rows <span class="kw">else</span> t.rows):
+      <span class="kw">yield</span> <span class="kw">from</span> one(t, train, test)
+  <span class="kw">return</span> <span class="ref">rank</span>(cv, <span class="ref">csvs</span>(fs), f=f, **kw)</code></pre>
+  <p>Select <button class="fn" data-fn="xrank">xrank</button> in the graph and look at <b>reaches</b>: one call
+  pulls in most of the file. Scoring helpers for classifiers sit beside
+  the rig: <button class="fn" data-fn="acc">acc</button> for accuracy, <button class="fn" data-fn="abcd">abcd</button> for recall, false alarms and
+  precision per class, and <button class="fn" data-fn="auc">auc</button> for the area under a ROC curve.</p>
+</section>
+
+<section>
+  <h2><small>off to the side</small>Settings and the command line</h2>
+  <p>The options are not in code. They are the <code>key=value</code>
+  lines in the docstring at the top of the file, and <button class="fn" data-fn="settings">settings</button> parses
+  them into the shared namespace <code>the</code>. Every other treatmint
+  file does the same with its own docstring, and <button class="fn" data-fn="settings">settings</button> warns if
+  one file redefines another's key.</p>
+  <pre class="src"><code><span class="kw">def</span> <span class="def">settings</span>(txt: str) -&gt; o:
+  <span class="str">"Add txt's 'key=value' lines to `the`; complain if a key is redefined."</span>
+  me = <span class="ref">_file</span>(txt)
+  <span class="kw">for</span> k,v <span class="kw">in</span> re.findall(<span class="str">r"\n +(\w+)=(\S+)"</span>, txt):
+    <span class="kw">if</span> _owner.get(k, me) != me:
+      print(f"# {me}: {k}={v} overrides {_owner[k]}'s {k}={vars(the)[k]}",
+            file=sys.stderr)
+    _owner[k] = me; vars(the)[k] = <span class="ref">coerce</span>(v)
+  <span class="kw">if</span> txt <span class="kw">not</span> <span class="kw">in</span> _docs: _docs.append(txt)
+  <span class="kw">return</span> the
+
+<span class="kw">def</span> <span class="def">cli</span>(args: list[str], funs: dict[str, Any]) -&gt; <span class="kw">None</span>:
+  <span class="str">"-x runs funs's test_x; -key val sets the.key."</span>
+  <span class="kw">while</span> args:
+    random.seed(the.seed)
+    k = re.sub(<span class="str">r"^-+"</span>, <span class="str">""</span>, args.pop(<span class="num">0</span>))
+    <span class="kw">if</span> fn := funs.get(f"test_{k}"): fn()
+    <span class="kw">elif</span> k <span class="kw">in</span> vars(the): vars(the)[k] = <span class="ref">coerce</span>(args.pop(<span class="num">0</span>))
+    <span class="kw">else</span>: print(<span class="str">"unknown?"</span>, k)</code></pre>
+  <p><button class="fn" data-fn="cli">cli</button> gives every file the same command line. A flag that names a
+  setting changes it. A flag that names a <code>test_</code> function
+  runs it. <button class="fn" data-fn="test_help">test_help</button>, <button class="fn" data-fn="test_tests">test_tests</button> and <button class="fn" data-fn="test_all">test_all</button> are tests like
+  any other, which is why <code>-h</code>, <code>--tests</code> and
+  <code>--all</code> work everywhere without extra code.</p>
+  <pre class="run">./core_eg.py -h              <b># docstring, usage, all options</b>
+./core_eg.py --tests         <b># list the tests</b>
+./core_eg.py --p 1 --all     <b># Manhattan distance, then run everything</b></pre>
+</section>
+</main>
+
+<footer>Graph, source listings and numbers are generated from
+<code>core.py</code> by <code>docs/coregraph.py</code>. Rerun it after
+editing the file.</footer>
+</div>
+
+<script>
+const F = {"_file": {"src": "def _file(txt: str) -> str: return re.search(r\"(\\w+\\.py) *:\", txt)[1]", "line": 33, "sig": "def _file(txt: str) -> str: return re.search(r\"(\\w+\\.py) *:\", txt)[1]", "doc": "The 'x.py' named in a docstring's header line.", "group": 0, "rec": false, "calls": [], "callers": ["settings"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">_file<\/span>(txt: str) -&gt; str: <span class=\"kw\">return<\/span> re.search(<span class=\"str\">r\"(\\w+\\.py) *:\"<\/span>, txt)[<span class=\"num\">1<\/span>]"}, "settings": {"src": "def settings(txt: str) -> o:\n  \"Add txt's 'key=value' lines to `the`; complain if a key is redefined.\"\n  me = _file(txt)\n  for k,v in re.findall(r\"\\n +(\\w+)=(\\S+)\", txt):\n    if _owner.get(k, me) != me:\n      print(f\"# {me}: {k}={v} overrides {_owner[k]}'s {k}={vars(the)[k]}\",\n            file=sys.stderr)\n    _owner[k] = me; vars(the)[k] = coerce(v)\n  if txt not in _docs: _docs.append(txt)\n  return the", "line": 35, "sig": "def settings(txt: str) -> o", "doc": "Add txt's 'key=value' lines to `the`; complain if a key is redefined.", "group": 0, "rec": false, "calls": ["_file", "coerce"], "callers": [], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">settings<\/span>(txt: str) -&gt; o:\n  <span class=\"str\">\"Add txt's 'key=value' lines to `the`; complain if a key is redefined.\"<\/span>\n  me = <span class=\"ref\">_file<\/span>(txt)\n  <span class=\"kw\">for<\/span> k,v <span class=\"kw\">in<\/span> re.findall(<span class=\"str\">r\"\\n +(\\w+)=(\\S+)\"<\/span>, txt):\n    <span class=\"kw\">if<\/span> _owner.get(k, me) != me:\n      print(f\"# {me}: {k}={v} overrides {_owner[k]}'s {k}={vars(the)[k]}\",\n            file=sys.stderr)\n    _owner[k] = me; vars(the)[k] = <span class=\"ref\">coerce<\/span>(v)\n  <span class=\"kw\">if<\/span> txt <span class=\"kw\">not<\/span> <span class=\"kw\">in<\/span> _docs: _docs.append(txt)\n  <span class=\"kw\">return<\/span> the"}, "coerce": {"src": "def coerce(s: str) -> Atom:\n  for f in [int,float]:\n    try: return f(s)\n    except ValueError as _: pass\n  return s.strip()", "line": 46, "sig": "def coerce(s: str) -> Atom", "doc": "String to int, else float, else the stripped string.", "group": 0, "rec": false, "calls": [], "callers": ["settings", "csv", "cli"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">coerce<\/span>(s: str) -&gt; Atom:\n  <span class=\"kw\">for<\/span> f <span class=\"kw\">in<\/span> [int,float]:\n    <span class=\"kw\">try<\/span>: <span class=\"kw\">return<\/span> f(s)\n    <span class=\"kw\">except<\/span> ValueError <span class=\"kw\">as<\/span> _: <span class=\"kw\">pass<\/span>\n  <span class=\"kw\">return<\/span> s.strip()"}, "csv": {"src": "def csv(f: str) -> Iterator[Row]:\n  \"Yield each line of a csv file as a list of coerced cells.\"\n  f = os.path.expanduser(os.path.expandvars(f))\n  with open(f, encoding=\"utf-8\") as fp:\n    for line in fp:\n      line = re.sub(r'([\\n\\t\\r\"\\' ]|#.*)', '', line)\n      if line: yield [coerce(cell) for cell in line.split(\",\")]", "line": 54, "sig": "def csv(f: str) -> Iterator[Row]", "doc": "Yield each line of a csv file as a list of coerced cells.", "group": 0, "rec": false, "calls": ["coerce"], "callers": ["data"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">csv<\/span>(f: str) -&gt; Iterator[Row]:\n  <span class=\"str\">\"Yield each line of a csv file as a list of coerced cells.\"<\/span>\n  f = os.path.expanduser(os.path.expandvars(f))\n  <span class=\"kw\">with<\/span> open(f, encoding=<span class=\"str\">\"utf-8\"<\/span>) <span class=\"kw\">as<\/span> fp:\n    <span class=\"kw\">for<\/span> line <span class=\"kw\">in<\/span> fp:\n      line = re.sub(<span class=\"str\">r'([\\n\\t\\r\"\\' ]|#.*)'<\/span>, <span class=\"str\">''<\/span>, line)\n      <span class=\"kw\">if<\/span> line: <span class=\"kw\">yield<\/span> [<span class=\"ref\">coerce<\/span>(cell) <span class=\"kw\">for<\/span> cell <span class=\"kw\">in<\/span> line.split(<span class=\"str\">\",\"<\/span>)]"}, "data": {"src": "def data(f: str | None = None) -> o: return TbL(csv(f or the.file))", "line": 62, "sig": "def data(f: str | None = None) -> o: return TbL(csv(f or the.file))", "doc": "Load a csv file (default: the.file) into a table.", "group": 0, "rec": false, "calls": ["csv", "TbL"], "callers": ["csvs"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">data<\/span>(f: str | <span class=\"kw\">None<\/span> = <span class=\"kw\">None<\/span>) -&gt; o: <span class=\"kw\">return<\/span> <span class=\"ref\">TbL<\/span>(<span class=\"ref\">csv<\/span>(f <span class=\"kw\">or<\/span> the.file))"}, "mean": {"src": "def mean(xs: Iterable[float]) -> float:\n  xs = list(xs); return sum(xs) / len(xs)", "line": 67, "sig": "def mean(xs: Iterable[float]) -> float", "doc": "Average of some numbers.", "group": 0, "rec": false, "calls": [], "callers": ["acc"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">mean<\/span>(xs: Iterable[float]) -&gt; float:\n  xs = list(xs); <span class=\"kw\">return<\/span> sum(xs) / len(xs)"}, "shuffle": {"src": "def shuffle(xs: list) -> list: xs = xs[:]; random.shuffle(xs); return xs", "line": 70, "sig": "def shuffle(xs: list) -> list: xs = xs[:]; random.shuffle(xs); return xs", "doc": "A shuffled copy of a list.", "group": 0, "rec": false, "calls": [], "callers": ["xval"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">shuffle<\/span>(xs: list) -&gt; list: xs = xs[:]; random.shuffle(xs); <span class=\"kw\">return<\/span> xs"}, "Sym": {"src": "Sym = dict", "line": 73, "sig": "Sym = dict", "doc": "Summary of symbols: a dict of value -> count.", "group": 1, "rec": false, "calls": [], "callers": ["Col"], "html": "<span class=\"ref\">Sym<\/span> = dict"}, "Num": {"src": "Num = lambda: (0,0,0)", "line": 74, "sig": "Num = lambda: (0,0,0)", "doc": "Summary of numbers: the tuple (n, mu, m2).", "group": 1, "rec": false, "calls": [], "callers": ["Col", "adds", "mend"], "html": "<span class=\"ref\">Num<\/span> = <span class=\"kw\">lambda<\/span>: (<span class=\"num\">0<\/span>,<span class=\"num\">0<\/span>,<span class=\"num\">0<\/span>)"}, "welford": {"src": "def welford(num: NUM, v: float, inc: int = 1) -> NUM:\n  \"Num after adding v (inc=1) or taking it away (inc=-1).\"\n  n, mu, m2 = num; n += inc; d = v - mu; mu += inc*d/(n or 1)\n  return n, mu, m2 + inc*d*(v - mu)", "line": 76, "sig": "def welford(num: NUM, v: float, inc: int = 1) -> NUM", "doc": "Num after adding v (inc=1) or taking it away (inc=-1).", "group": 1, "rec": false, "calls": [], "callers": ["add"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">welford<\/span>(num: NUM, v: float, inc: int = <span class=\"num\">1<\/span>) -&gt; NUM:\n  <span class=\"str\">\"Num after adding v (inc=1) or taking it away (inc=-1).\"<\/span>\n  n, mu, m2 = num; n += inc; d = v - mu; mu += inc*d/(n <span class=\"kw\">or<\/span> <span class=\"num\">1<\/span>)\n  <span class=\"kw\">return<\/span> n, mu, m2 + inc*d*(v - mu)"}, "count": {"src": "def count(sym: SYM, v: Atom, inc: int = 1) -> SYM:\n  sym[v] = sym.get(v, 0) + inc; return sym", "line": 81, "sig": "def count(sym: SYM, v: Atom, inc: int = 1) -> SYM", "doc": "Sym after adding v (inc=1) or taking it away (inc=-1).", "group": 1, "rec": false, "calls": [], "callers": ["add"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">count<\/span>(sym: SYM, v: Atom, inc: int = <span class=\"num\">1<\/span>) -&gt; SYM:\n  sym[v] = sym.get(v, <span class=\"num\">0<\/span>) + inc; <span class=\"kw\">return<\/span> sym"}, "stdev": {"src": "def stdev(num: NUM) -> float:\n  n, _, m2 = num; return 0 if n<2 else (m2/(n-1))**.5", "line": 84, "sig": "def stdev(num: NUM) -> float", "doc": "Standard deviation of a Num.", "group": 1, "rec": false, "calls": [], "callers": ["div"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">stdev<\/span>(num: NUM) -&gt; float:\n  n, _, m2 = num; <span class=\"kw\">return<\/span> <span class=\"num\">0<\/span> <span class=\"kw\">if<\/span> n&lt;<span class=\"num\">2<\/span> <span class=\"kw\">else<\/span> (m2/(n-<span class=\"num\">1<\/span>))**<span class=\"num\">.5<\/span>"}, "entropy": {"src": "def entropy(sym: SYM) -> float:\n  N = sum(sym.values())\n  return sum(v/N * math.log2(N/v) for v in sym.values() if v>0)", "line": 87, "sig": "def entropy(sym: SYM) -> float", "doc": "Entropy (in bits) of a Sym's counts.", "group": 1, "rec": false, "calls": [], "callers": ["div"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">entropy<\/span>(sym: SYM) -&gt; float:\n  N = sum(sym.values())\n  <span class=\"kw\">return<\/span> sum(v/N * math.log2(N/v) <span class=\"kw\">for<\/span> v <span class=\"kw\">in<\/span> sym.values() <span class=\"kw\">if<\/span> v&gt;<span class=\"num\">0<\/span>)"}, "Col": {"src": "def Col(s: str) -> COL: return (Num if s[0].isupper() else Sym)()", "line": 92, "sig": "def Col(s: str) -> COL: return (Num if s[0].isupper() else Sym)()", "doc": "A Num if the name starts upper case, else a Sym.", "group": 2, "rec": false, "calls": ["Sym", "Num"], "callers": ["Cols"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">Col<\/span>(s: str) -&gt; COL: <span class=\"kw\">return<\/span> (<span class=\"ref\">Num<\/span> <span class=\"kw\">if<\/span> s[<span class=\"num\">0<\/span>].isupper() <span class=\"kw\">else<\/span> <span class=\"ref\">Sym<\/span>)()"}, "TbL": {"src": "def TbL(src: Iterable[Row]) -> o:\n  src = iter(src)\n  i = o(rows=[], cols=Cols(next(src)))\n  for row in src: add(i, row)\n  return i", "line": 94, "sig": "def TbL(src: Iterable[Row]) -> o", "doc": "Table: rows plus column summaries, from a header then rows.", "group": 2, "rec": false, "calls": ["Cols", "add"], "callers": ["data", "clone"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">TbL<\/span>(src: Iterable[Row]) -&gt; o:\n  src = iter(src)\n  i = o(rows=[], cols=<span class=\"ref\">Cols<\/span>(next(src)))\n  <span class=\"kw\">for<\/span> row <span class=\"kw\">in<\/span> src: <span class=\"ref\">add<\/span>(i, row)\n  <span class=\"kw\">return<\/span> i"}, "Cols": {"src": "def Cols(names: list[str]) -> o:\n  i = o(names=names, all=[], x={}, y={}, klass=None)\n  for at,s in enumerate(names):\n    i.all += [Col(s)]\n    if s[-1] not in \"+-!X\": i.x[at] = 1\n    if s[-1]     in \"+-\"  : i.y[at] = s[-1] != \"-\"\n    if s[-1] == \"!\"       : i.klass = at\n  return i", "line": 100, "sig": "def Cols(names: list[str]) -> o", "doc": "Summaries for all columns; notes which are x, y, klass.", "group": 2, "rec": false, "calls": ["Col"], "callers": ["TbL"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">Cols<\/span>(names: list[str]) -&gt; o:\n  i = o(names=names, all=[], x={}, y={}, klass=<span class=\"kw\">None<\/span>)\n  <span class=\"kw\">for<\/span> at,s <span class=\"kw\">in<\/span> enumerate(names):\n    i.all += [<span class=\"ref\">Col<\/span>(s)]\n    <span class=\"kw\">if<\/span> s[-<span class=\"num\">1<\/span>] <span class=\"kw\">not<\/span> <span class=\"kw\">in<\/span> <span class=\"str\">\"+-!X\"<\/span>: i.x[at] = <span class=\"num\">1<\/span>\n    <span class=\"kw\">if<\/span> s[-<span class=\"num\">1<\/span>]     <span class=\"kw\">in<\/span> <span class=\"str\">\"+-\"<\/span>  : i.y[at] = s[-<span class=\"num\">1<\/span>] != <span class=\"str\">\"-\"<\/span>\n    <span class=\"kw\">if<\/span> s[-<span class=\"num\">1<\/span>] == <span class=\"str\">\"!\"<\/span>       : i.klass = at\n  <span class=\"kw\">return<\/span> i"}, "clone": {"src": "def clone(tbl: o, rows: Rows = []) -> o:\n  return TbL([tbl.cols.names] + rows)", "line": 109, "sig": "def clone(tbl: o, rows: Rows = []) -> o", "doc": "New table with the same header, and maybe some rows.", "group": 2, "rec": false, "calls": ["TbL"], "callers": ["halves"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">clone<\/span>(tbl: o, rows: Rows = []) -&gt; o:\n  <span class=\"kw\">return<\/span> <span class=\"ref\">TbL<\/span>([tbl.cols.names] + rows)"}, "adds": {"src": "def adds(xs: Iterable, i: Any = None, f: Callable = lambda x:x) -> Any:\n  i = Num() if i is None else i\n  for x in xs: i = add(i,f(x))\n  return i", "line": 113, "sig": "def adds(xs: Iterable, i: Any = None, f: Callable = lambda x:x) -> Any", "doc": "Add many values to a summary (default: a new Num).", "group": 3, "rec": false, "calls": ["Num", "add"], "callers": ["same", "firsts", "report"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">adds<\/span>(xs: Iterable, i: Any = <span class=\"kw\">None<\/span>, f: Callable = <span class=\"kw\">lambda<\/span> x:x) -&gt; Any:\n  i = <span class=\"ref\">Num<\/span>() <span class=\"kw\">if<\/span> i <span class=\"kw\">is<\/span> <span class=\"kw\">None<\/span> <span class=\"kw\">else<\/span> i\n  <span class=\"kw\">for<\/span> x <span class=\"kw\">in<\/span> xs: i = <span class=\"ref\">add<\/span>(i,f(x))\n  <span class=\"kw\">return<\/span> i"}, "add": {"src": "def add(i: Any, v: Any, inc: int = 1) -> Any:\n  \"Add v (or with inc=-1, remove it): Num, Sym, table, or columns.\"\n  if v == \"?\": return i\n  match i:\n    case tuple():   i = welford(i, v, inc)\n    case dict():    count(i, v, inc)\n    case o(rows=_):\n      if inc > 0: i.rows += [v]\n      add(i.cols, v, inc)\n    case o(all=_):  i.all = [add(c,x,inc) for c,x in zip(i.all, v)]\n  return i if inc > 0 else mend(i, v)", "line": 118, "sig": "def add(i: Any, v: Any, inc: int = 1) -> Any", "doc": "Add v (or with inc=-1, remove it): Num, Sym, table, or columns.", "group": 3, "rec": true, "calls": ["welford", "count", "mend"], "callers": ["TbL", "adds", "sub"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">add<\/span>(i: Any, v: Any, inc: int = <span class=\"num\">1<\/span>) -&gt; Any:\n  <span class=\"str\">\"Add v (or with inc=-1, remove it): Num, Sym, table, or columns.\"<\/span>\n  <span class=\"kw\">if<\/span> v == <span class=\"str\">\"?\"<\/span>: <span class=\"kw\">return<\/span> i\n  <span class=\"kw\">match<\/span> i:\n    <span class=\"kw\">case<\/span> tuple():   i = <span class=\"ref\">welford<\/span>(i, v, inc)\n    <span class=\"kw\">case<\/span> dict():    <span class=\"ref\">count<\/span>(i, v, inc)\n    <span class=\"kw\">case<\/span> o(rows=_):\n      <span class=\"kw\">if<\/span> inc &gt; <span class=\"num\">0<\/span>: i.rows += [v]\n      <span class=\"ref\">add<\/span>(i.cols, v, inc)\n    <span class=\"kw\">case<\/span> o(all=_):  i.all = [<span class=\"ref\">add<\/span>(c,x,inc) <span class=\"kw\">for<\/span> c,x <span class=\"kw\">in<\/span> zip(i.all, v)]\n  <span class=\"kw\">return<\/span> i <span class=\"kw\">if<\/span> inc &gt; <span class=\"num\">0<\/span> <span class=\"kw\">else<\/span> <span class=\"ref\">mend<\/span>(i, v)"}, "sub": {"src": "def sub(i: Any, v: Any) -> Any: return add(i, v, -1)", "line": 130, "sig": "def sub(i: Any, v: Any) -> Any: return add(i, v, -1)", "doc": "Remove v: add with inc=-1.", "group": 3, "rec": false, "calls": ["add"], "callers": [], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">sub<\/span>(i: Any, v: Any) -&gt; Any: <span class=\"kw\">return<\/span> <span class=\"ref\">add<\/span>(i, v, -<span class=\"num\">1<\/span>)"}, "mend": {"src": "def mend(i: Any, v: Any) -> Any:\n  \"After removing v: drop its row, reset what fell to zero or below.\"\n  match i:\n    case (n,mu,m2): return (n, mu, max(0, m2)) if n > 0 else Num()\n    case dict():\n      if i.get(v, 1) <= 0: del i[v]\n    case o(rows=_): i.rows.remove(v)\n  return i", "line": 132, "sig": "def mend(i: Any, v: Any) -> Any", "doc": "After removing v: drop its row, reset what fell to zero or below.", "group": 3, "rec": false, "calls": ["Num"], "callers": ["add"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">mend<\/span>(i: Any, v: Any) -&gt; Any:\n  <span class=\"str\">\"After removing v: drop its row, reset what fell to zero or below.\"<\/span>\n  <span class=\"kw\">match<\/span> i:\n    <span class=\"kw\">case<\/span> (n,mu,m2): <span class=\"kw\">return<\/span> (n, mu, max(<span class=\"num\">0<\/span>, m2)) <span class=\"kw\">if<\/span> n &gt; <span class=\"num\">0<\/span> <span class=\"kw\">else<\/span> <span class=\"ref\">Num<\/span>()\n    <span class=\"kw\">case<\/span> dict():\n      <span class=\"kw\">if<\/span> i.get(v, <span class=\"num\">1<\/span>) &lt;= <span class=\"num\">0<\/span>: <span class=\"kw\">del<\/span> i[v]\n    <span class=\"kw\">case<\/span> o(rows=_): i.rows.remove(v)\n  <span class=\"kw\">return<\/span> i"}, "size": {"src": "def size(i: COL) -> int:\n  return i[0] if type(i) is tuple else sum(i.values())", "line": 141, "sig": "def size(i: COL) -> int", "doc": "How many values a Num or Sym has seen.", "group": 3, "rec": false, "calls": [], "callers": [], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">size<\/span>(i: COL) -&gt; int:\n  <span class=\"kw\">return<\/span> i[<span class=\"num\">0<\/span>] <span class=\"kw\">if<\/span> type(i) <span class=\"kw\">is<\/span> tuple <span class=\"kw\">else<\/span> sum(i.values())"}, "mid": {"src": "def mid(i: Any) -> Any:\n  match i:\n    case (_,mu,_) : return mu\n    case dict()   : return max(i, key=i.get)\n    case o(cols=_): return mid(i.cols)\n    case o(all=_) : return [mid(col) for col in i.all]", "line": 144, "sig": "def mid(i: Any) -> Any", "doc": "Central tendency: mean of a Num, mode of a Sym.", "group": 3, "rec": true, "calls": [], "callers": ["norm", "same", "firsts", "report"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">mid<\/span>(i: Any) -&gt; Any:\n  <span class=\"kw\">match<\/span> i:\n    <span class=\"kw\">case<\/span> (_,mu,_) : <span class=\"kw\">return<\/span> mu\n    <span class=\"kw\">case<\/span> dict()   : <span class=\"kw\">return<\/span> max(i, key=i.get)\n    <span class=\"kw\">case<\/span> o(cols=_): <span class=\"kw\">return<\/span> <span class=\"ref\">mid<\/span>(i.cols)\n    <span class=\"kw\">case<\/span> o(all=_) : <span class=\"kw\">return<\/span> [<span class=\"ref\">mid<\/span>(col) <span class=\"kw\">for<\/span> col <span class=\"kw\">in<\/span> i.all]"}, "div": {"src": "def div(i: Any) -> Any:\n  match i:\n    case tuple()  : return stdev(i)\n    case dict()   : return entropy(i)\n    case o(cols=_): return div(i.cols)\n    case o(all=_) : return [div(col) for col in i.all]", "line": 151, "sig": "def div(i: Any) -> Any", "doc": "Spread: standard deviation of a Num, entropy of a Sym.", "group": 3, "rec": true, "calls": ["stdev", "entropy"], "callers": ["norm"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">div<\/span>(i: Any) -&gt; Any:\n  <span class=\"kw\">match<\/span> i:\n    <span class=\"kw\">case<\/span> tuple()  : <span class=\"kw\">return<\/span> <span class=\"ref\">stdev<\/span>(i)\n    <span class=\"kw\">case<\/span> dict()   : <span class=\"kw\">return<\/span> <span class=\"ref\">entropy<\/span>(i)\n    <span class=\"kw\">case<\/span> o(cols=_): <span class=\"kw\">return<\/span> <span class=\"ref\">div<\/span>(i.cols)\n    <span class=\"kw\">case<\/span> o(all=_) : <span class=\"kw\">return<\/span> [<span class=\"ref\">div<\/span>(col) <span class=\"kw\">for<\/span> col <span class=\"kw\">in<\/span> i.all]"}, "norm": {"src": "def norm(i: NUM, v: Atom) -> Atom:\n  \"Squash v to 0..1 with a logistic of its z-score.\"\n  if v==\"?\": return v\n  z = (v - mid(i)) / (div(i) + 1e-32)\n  return 1 / (1 + math.exp(-1.7 * max(-3, min(3, z))))", "line": 158, "sig": "def norm(i: NUM, v: Atom) -> Atom", "doc": "Squash v to 0..1 with a logistic of its z-score.", "group": 3, "rec": false, "calls": ["mid", "div"], "callers": ["disty", "dist1"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">norm<\/span>(i: NUM, v: Atom) -&gt; Atom:\n  <span class=\"str\">\"Squash v to 0..1 with a logistic of its z-score.\"<\/span>\n  <span class=\"kw\">if<\/span> v==<span class=\"str\">\"?\"<\/span>: <span class=\"kw\">return<\/span> v\n  z = (v - <span class=\"ref\">mid<\/span>(i)) / (<span class=\"ref\">div<\/span>(i) + <span class=\"num\">1e-32<\/span>)\n  <span class=\"kw\">return<\/span> <span class=\"num\">1<\/span> / (<span class=\"num\">1<\/span> + math.exp(-<span class=\"num\">1.7<\/span> * max(-<span class=\"num\">3<\/span>, min(<span class=\"num\">3<\/span>, z))))"}, "fold": {"src": "def fold(a: COL, b: COL, inc: int = 1) -> COL:\n  \"a + b (inc=1) or a - b (inc=-1), for Num or Sym. Returns new.\"\n  if type(a) is dict:\n    return {k:n for k in a | b if (n := a.get(k,0) + inc*b.get(k,0)) > 0}\n  (na,ma,va),(nb,mb,vb) = a,b\n  n = na + inc*nb\n  if n <= 0: return (0,0,0)\n  mu = ma + inc*nb*(mb-ma)/n\n  d  = mb - (mu if inc<0 else ma)\n  return n, mu, max(0, va + inc*(vb + d*d*min(n,na)*nb/max(n,na)))", "line": 164, "sig": "def fold(a: COL, b: COL, inc: int = 1) -> COL", "doc": "a + b (inc=1) or a - b (inc=-1), for Num or Sym. Returns new.", "group": 3, "rec": false, "calls": [], "callers": [], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">fold<\/span>(a: COL, b: COL, inc: int = <span class=\"num\">1<\/span>) -&gt; COL:\n  <span class=\"str\">\"a + b (inc=1) or a - b (inc=-1), for Num or Sym. Returns new.\"<\/span>\n  <span class=\"kw\">if<\/span> type(a) <span class=\"kw\">is<\/span> dict:\n    <span class=\"kw\">return<\/span> {k:n <span class=\"kw\">for<\/span> k <span class=\"kw\">in<\/span> a | b <span class=\"kw\">if<\/span> (n := a.get(k,<span class=\"num\">0<\/span>) + inc*b.get(k,<span class=\"num\">0<\/span>)) &gt; <span class=\"num\">0<\/span>}\n  (na,ma,va),(nb,mb,vb) = a,b\n  n = na + inc*nb\n  <span class=\"kw\">if<\/span> n &lt;= <span class=\"num\">0<\/span>: <span class=\"kw\">return<\/span> (<span class=\"num\">0<\/span>,<span class=\"num\">0<\/span>,<span class=\"num\">0<\/span>)\n  mu = ma + inc*nb*(mb-ma)/n\n  d  = mb - (mu <span class=\"kw\">if<\/span> inc&lt;<span class=\"num\">0<\/span> <span class=\"kw\">else<\/span> ma)\n  <span class=\"kw\">return<\/span> n, mu, max(<span class=\"num\">0<\/span>, va + inc*(vb + d*d*min(n,na)*nb/max(n,na)))"}, "minkowski": {"src": "def minkowski(xs: Iterable[float]) -> float:\n  n,d = 0,0\n  for x in xs: n += 1; d += x**the.p\n  return (d/n)**(1/the.p)", "line": 176, "sig": "def minkowski(xs: Iterable[float]) -> float", "doc": "Combine per-column distances with exponent the.p.", "group": 4, "rec": false, "calls": [], "callers": ["disty", "distx"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">minkowski<\/span>(xs: Iterable[float]) -&gt; float:\n  n,d = <span class=\"num\">0<\/span>,<span class=\"num\">0<\/span>\n  <span class=\"kw\">for<\/span> x <span class=\"kw\">in<\/span> xs: n += <span class=\"num\">1<\/span>; d += x**the.p\n  <span class=\"kw\">return<\/span> (d/n)**(<span class=\"num\">1<\/span>/the.p)"}, "disty": {"src": "def disty(tbl: o, row: Row) -> float:\n  \"Distance from a row's y values to the best y values.\"\n  return minkowski(abs(norm(tbl.cols.all[at],row[at]) - goal)\n                   for at,goal in tbl.cols.y.items())", "line": 181, "sig": "def disty(tbl: o, row: Row) -> float", "doc": "Distance from a row's y values to the best y values.", "group": 4, "rec": false, "calls": ["norm", "minkowski"], "callers": [], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">disty<\/span>(tbl: o, row: Row) -&gt; float:\n  <span class=\"str\">\"Distance from a row's y values to the best y values.\"<\/span>\n  <span class=\"kw\">return<\/span> <span class=\"ref\">minkowski<\/span>(abs(<span class=\"ref\">norm<\/span>(tbl.cols.all[at],row[at]) - goal)\n                   <span class=\"kw\">for<\/span> at,goal <span class=\"kw\">in<\/span> tbl.cols.y.items())"}, "distx": {"src": "def distx(tbl: o, r1: Row, r2: Row) -> float:\n  return minkowski(dist1(tbl.cols.all[at],r1[at],r2[at])\n                   for at in tbl.cols.x)", "line": 186, "sig": "def distx(tbl: o, r1: Row, r2: Row) -> float", "doc": "Distance between two rows, over the x columns.", "group": 4, "rec": false, "calls": ["minkowski", "dist1"], "callers": [], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">distx<\/span>(tbl: o, r1: Row, r2: Row) -&gt; float:\n  <span class=\"kw\">return<\/span> <span class=\"ref\">minkowski<\/span>(<span class=\"ref\">dist1<\/span>(tbl.cols.all[at],r1[at],r2[at])\n                   <span class=\"kw\">for<\/span> at <span class=\"kw\">in<\/span> tbl.cols.x)"}, "dist1": {"src": "def dist1(col: COL, a: Atom, b: Atom) -> float:\n  \"Distance between two values of one column, 0..1.\"\n  if a==b==\"?\": return 1\n  if type(col) is dict: return a != b\n  a,b = norm(col,a), norm(col,b)\n  a = a if a!=\"?\" else (0 if b>.5 else 1)\n  b = b if b!=\"?\" else (0 if a>.5 else 1)\n  return abs(a-b)", "line": 190, "sig": "def dist1(col: COL, a: Atom, b: Atom) -> float", "doc": "Distance between two values of one column, 0..1.", "group": 4, "rec": false, "calls": ["norm"], "callers": ["distx"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">dist1<\/span>(col: COL, a: Atom, b: Atom) -&gt; float:\n  <span class=\"str\">\"Distance between two values of one column, 0..1.\"<\/span>\n  <span class=\"kw\">if<\/span> a==b==<span class=\"str\">\"?\"<\/span>: <span class=\"kw\">return<\/span> <span class=\"num\">1<\/span>\n  <span class=\"kw\">if<\/span> type(col) <span class=\"kw\">is<\/span> dict: <span class=\"kw\">return<\/span> a != b\n  a,b = <span class=\"ref\">norm<\/span>(col,a), <span class=\"ref\">norm<\/span>(col,b)\n  a = a <span class=\"kw\">if<\/span> a!=<span class=\"str\">\"?\"<\/span> <span class=\"kw\">else<\/span> (<span class=\"num\">0<\/span> <span class=\"kw\">if<\/span> b&gt;<span class=\"num\">.5<\/span> <span class=\"kw\">else<\/span> <span class=\"num\">1<\/span>)\n  b = b <span class=\"kw\">if<\/span> b!=<span class=\"str\">\"?\"<\/span> <span class=\"kw\">else<\/span> (<span class=\"num\">0<\/span> <span class=\"kw\">if<\/span> a&gt;<span class=\"num\">.5<\/span> <span class=\"kw\">else<\/span> <span class=\"num\">1<\/span>)\n  <span class=\"kw\">return<\/span> abs(a-b)"}, "cliffs": {"src": "def cliffs(xs: Nums, ys: Nums) -> float:\n  \"Cliff's delta, 0..1: 0 = neither list tends to be bigger. ys sorted.\"\n  m = len(ys)\n  gt = sum(bisect_left(ys, x)      for x in xs)\n  lt = sum(m - bisect_right(ys, x) for x in xs)\n  return abs(gt - lt) / (len(xs) * m)", "line": 200, "sig": "def cliffs(xs: Nums, ys: Nums) -> float", "doc": "Cliff's delta, 0..1: 0 = neither list tends to be bigger. ys sorted.", "group": 5, "rec": false, "calls": [], "callers": ["same"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">cliffs<\/span>(xs: Nums, ys: Nums) -&gt; float:\n  <span class=\"str\">\"Cliff's delta, 0..1: 0 = neither list tends to be bigger. ys sorted.\"<\/span>\n  m = len(ys)\n  gt = sum(bisect_left(ys, x)      <span class=\"kw\">for<\/span> x <span class=\"kw\">in<\/span> xs)\n  lt = sum(m - bisect_right(ys, x) <span class=\"kw\">for<\/span> x <span class=\"kw\">in<\/span> xs)\n  <span class=\"kw\">return<\/span> abs(gt - lt) / (len(xs) * m)"}, "ks": {"src": "def ks(xs: Nums, ys: Nums) -> float:\n  \"KS: biggest CDF gap / 95% critical value (> the.ks: differ). Sorted.\"\n  n, m = len(xs), len(ys)\n  gap = lambda v: abs(bisect_right(xs,v)/n - bisect_right(ys,v)/m)\n  return max(map(gap, xs + ys)) / sqrt((n + m) / (n * m))", "line": 207, "sig": "def ks(xs: Nums, ys: Nums) -> float", "doc": "KS: biggest CDF gap / 95% critical value (> the.ks: differ). Sorted.", "group": 5, "rec": false, "calls": [], "callers": ["same"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">ks<\/span>(xs: Nums, ys: Nums) -&gt; float:\n  <span class=\"str\">\"KS: biggest CDF gap / 95% critical value (&gt; the.ks: differ). Sorted.\"<\/span>\n  n, m = len(xs), len(ys)\n  gap = <span class=\"kw\">lambda<\/span> v: abs(bisect_right(xs,v)/n - bisect_right(ys,v)/m)\n  <span class=\"kw\">return<\/span> max(map(gap, xs + ys)) / sqrt((n + m) / (n * m))"}, "same": {"src": "def same(xs: Nums, ys: Nums, eps: float | None = None) -> bool:\n  \"Same if means within eps, or small Cliff's effect and KS alike.\"\n  eps = the.eps if eps is None else eps\n  if abs(mid(adds(xs)) - mid(adds(ys))) <= eps: return True\n  xs, ys = sorted(xs), sorted(ys)          # cliffs and ks need sorted\n  return cliffs(xs, ys) <= the.cliffs and ks(xs, ys) <= the.ks", "line": 213, "sig": "def same(xs: Nums, ys: Nums, eps: float | None = None) -> bool", "doc": "Same if means within eps, or small Cliff's effect and KS alike.", "group": 5, "rec": false, "calls": ["adds", "mid", "cliffs", "ks"], "callers": ["firsts"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">same<\/span>(xs: Nums, ys: Nums, eps: float | <span class=\"kw\">None<\/span> = <span class=\"kw\">None<\/span>) -&gt; bool:\n  <span class=\"str\">\"Same if means within eps, or small Cliff's effect and KS alike.\"<\/span>\n  eps = the.eps <span class=\"kw\">if<\/span> eps <span class=\"kw\">is<\/span> <span class=\"kw\">None<\/span> <span class=\"kw\">else<\/span> eps\n  <span class=\"kw\">if<\/span> abs(<span class=\"ref\">mid<\/span>(<span class=\"ref\">adds<\/span>(xs)) - <span class=\"ref\">mid<\/span>(<span class=\"ref\">adds<\/span>(ys))) &lt;= eps: <span class=\"kw\">return<\/span> <span class=\"kw\">True<\/span>\n  xs, ys = sorted(xs), sorted(ys)          <span class=\"com\"># cliffs and ks need sorted<\/span>\n  <span class=\"kw\">return<\/span> <span class=\"ref\">cliffs<\/span>(xs, ys) &lt;= the.cliffs <span class=\"kw\">and<\/span> <span class=\"ref\">ks<\/span>(xs, ys) &lt;= the.ks"}, "firsts": {"src": "def firsts(d: Rxs, more: bool = True,\n           eps: float | None = None) -> set[str]:\n  \"rx -> nums. Rxs ranked 1st: best mean, plus any rx `same` as it.\"\n  best = (max if more else min)(d, key=lambda rx: mid(adds(d[rx])))\n  return {rx for rx in d if same(d[rx], d[best], eps)}", "line": 220, "sig": "def firsts(d: Rxs, more: bool = True,", "doc": "rx -> nums. Rxs ranked 1st: best mean, plus any rx `same` as it.", "group": 5, "rec": false, "calls": ["adds", "mid", "same"], "callers": ["report"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">firsts<\/span>(d: Rxs, more: bool = <span class=\"kw\">True<\/span>,\n           eps: float | <span class=\"kw\">None<\/span> = <span class=\"kw\">None<\/span>) -&gt; set[str]:\n  <span class=\"str\">\"rx -&gt; nums. Rxs ranked 1st: best mean, plus any rx `same` as it.\"<\/span>\n  best = (max <span class=\"kw\">if<\/span> more <span class=\"kw\">else<\/span> min)(d, key=<span class=\"kw\">lambda<\/span> rx: <span class=\"ref\">mid<\/span>(<span class=\"ref\">adds<\/span>(d[rx])))\n  <span class=\"kw\">return<\/span> {rx <span class=\"kw\">for<\/span> rx <span class=\"kw\">in<\/span> d <span class=\"kw\">if<\/span> <span class=\"ref\">same<\/span>(d[rx], d[best], eps)}"}, "report": {"src": "def report(each: Callable[[], Iterable[tuple[str, Rxs]]],\n           more: bool = True, f: Callable = lambda x: f\"{x:.3g}\",\n           eps: float | None = None, w: int = 4) -> dict[str, int]:\n  \"Print each (data,{rx:nums}) line, '!' on 1sts; return % 1st per rx.\"\n  out = lambda cells, txt: print(*[f\"{s:>{max(w, len(rx))}}\" +\n                                   (\"!,\" if top else \" ,\")\n                                   for rx,(s,top) in zip(rxs, cells)],\n                                 txt, flush=True)\n  rxs, wins, n = None, {}, 0\n  for data, got in each():\n    if rxs is None:\n      rxs = list(got); wins = {rx: 0 for rx in rxs}\n      out([(rx, False) for rx in rxs], \"data\")\n    one = firsts({rx: got[rx] for rx in rxs if rx in got}, more, eps)\n    for rx in one: wins[rx] += 1\n    n += 1\n    out([(str(f(mid(adds(got[rx])))) if rx in got else \"?\", rx in one)\n         for rx in rxs], data)\n  wins = {rx: round(100*k/n) for rx,k in wins.items()}\n  out([(str(wins[rx]), False) for rx in rxs], \"totals\")\n  return wins", "line": 226, "sig": "def report(each: Callable[[], Iterable[tuple[str, Rxs]]],", "doc": "Print each (data,{rx:nums}) line, '!' on 1sts; return % 1st per rx.", "group": 5, "rec": false, "calls": ["adds", "mid", "firsts"], "callers": ["rank"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">report<\/span>(each: Callable[[], Iterable[tuple[str, Rxs]]],\n           more: bool = <span class=\"kw\">True<\/span>, f: Callable = <span class=\"kw\">lambda<\/span> x: f\"{x:.3g}\",\n           eps: float | <span class=\"kw\">None<\/span> = <span class=\"kw\">None<\/span>, w: int = <span class=\"num\">4<\/span>) -&gt; dict[str, int]:\n  <span class=\"str\">\"Print each (data,{rx:nums}) line, '!' on 1sts; return % 1st per rx.\"<\/span>\n  out = <span class=\"kw\">lambda<\/span> cells, txt: print(*[f\"{s:&gt;{max(w, len(rx))}}\" +\n                                   (<span class=\"str\">\"!,\"<\/span> <span class=\"kw\">if<\/span> top <span class=\"kw\">else<\/span> <span class=\"str\">\" ,\"<\/span>)\n                                   <span class=\"kw\">for<\/span> rx,(s,top) <span class=\"kw\">in<\/span> zip(rxs, cells)],\n                                 txt, flush=<span class=\"kw\">True<\/span>)\n  rxs, wins, n = <span class=\"kw\">None<\/span>, {}, <span class=\"num\">0<\/span>\n  <span class=\"kw\">for<\/span> <span class=\"ref\">data<\/span>, got <span class=\"kw\">in<\/span> each():\n    <span class=\"kw\">if<\/span> rxs <span class=\"kw\">is<\/span> <span class=\"kw\">None<\/span>:\n      rxs = list(got); wins = {rx: <span class=\"num\">0<\/span> <span class=\"kw\">for<\/span> rx <span class=\"kw\">in<\/span> rxs}\n      out([(rx, <span class=\"kw\">False<\/span>) <span class=\"kw\">for<\/span> rx <span class=\"kw\">in<\/span> rxs], <span class=\"str\">\"data\"<\/span>)\n    one = <span class=\"ref\">firsts<\/span>({rx: got[rx] <span class=\"kw\">for<\/span> rx <span class=\"kw\">in<\/span> rxs <span class=\"kw\">if<\/span> rx <span class=\"kw\">in<\/span> got}, more, eps)\n    <span class=\"kw\">for<\/span> rx <span class=\"kw\">in<\/span> one: wins[rx] += <span class=\"num\">1<\/span>\n    n += <span class=\"num\">1<\/span>\n    out([(str(f(<span class=\"ref\">mid<\/span>(<span class=\"ref\">adds<\/span>(got[rx])))) <span class=\"kw\">if<\/span> rx <span class=\"kw\">in<\/span> got <span class=\"kw\">else<\/span> <span class=\"str\">\"?\"<\/span>, rx <span class=\"kw\">in<\/span> one)\n         <span class=\"kw\">for<\/span> rx <span class=\"kw\">in<\/span> rxs], <span class=\"ref\">data<\/span>)\n  wins = {rx: round(<span class=\"num\">100<\/span>*k/n) <span class=\"kw\">for<\/span> rx,k <span class=\"kw\">in<\/span> wins.items()}\n  out([(str(wins[rx]), <span class=\"kw\">False<\/span>) <span class=\"kw\">for<\/span> rx <span class=\"kw\">in<\/span> rxs], <span class=\"str\">\"totals\"<\/span>)\n  <span class=\"kw\">return<\/span> wins"}, "abcd": {"src": "def abcd(pairs: Iterable[tuple[Atom, Atom]]) -> dict[Atom, o]:\n  \"(got, want) pairs -> per class: tp fp fn tn, pd pf prec acc.\"\n  pairs = list(pairs); out = {}\n  p = lambda x, y: x / (y or 1e-32)\n  for k in {v for pair in pairs for v in pair}:\n    tp = fp = fn = tn = 0\n    for got,want in pairs:\n      if want == k: tp += got == k; fn += got != k\n      else:         fp += got == k; tn += got != k\n    out[k] = o(tp=tp, fp=fp, fn=fn, tn=tn,\n               pd=p(tp, tp+fn), pf=p(fp, fp+tn), prec=p(tp, tp+fp),\n               acc=p(tp+tn, tp+fp+fn+tn))\n  return out", "line": 248, "sig": "def abcd(pairs: Iterable[tuple[Atom, Atom]]) -> dict[Atom, o]", "doc": "(got, want) pairs -> per class: tp fp fn tn, pd pf prec acc.", "group": 5, "rec": false, "calls": [], "callers": [], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">abcd<\/span>(pairs: Iterable[tuple[Atom, Atom]]) -&gt; dict[Atom, o]:\n  <span class=\"str\">\"(got, want) pairs -&gt; per class: tp fp fn tn, pd pf prec acc.\"<\/span>\n  pairs = list(pairs); out = {}\n  p = <span class=\"kw\">lambda<\/span> x, y: x / (y <span class=\"kw\">or<\/span> <span class=\"num\">1e-32<\/span>)\n  <span class=\"kw\">for<\/span> k <span class=\"kw\">in<\/span> {v <span class=\"kw\">for<\/span> pair <span class=\"kw\">in<\/span> pairs <span class=\"kw\">for<\/span> v <span class=\"kw\">in<\/span> pair}:\n    tp = fp = fn = tn = <span class=\"num\">0<\/span>\n    <span class=\"kw\">for<\/span> got,want <span class=\"kw\">in<\/span> pairs:\n      <span class=\"kw\">if<\/span> want == k: tp += got == k; fn += got != k\n      <span class=\"kw\">else<\/span>:         fp += got == k; tn += got != k\n    out[k] = o(tp=tp, fp=fp, fn=fn, tn=tn,\n               pd=p(tp, tp+fn), pf=p(fp, fp+tn), prec=p(tp, tp+fp),\n               <span class=\"ref\">acc<\/span>=p(tp+tn, tp+fp+fn+tn))\n  <span class=\"kw\">return<\/span> out"}, "auc": {"src": "def auc(pts: Iterable[tuple[float, float]]) -> float:\n  \"ROC area under (pf, pd) points, joined to (0,0) and (1,1).\"\n  pts = sorted([(0,0)] + list(pts) + [(1,1)])\n  return sum((x2-x1)*(y1+y2)/2 for (x1,y1),(x2,y2) in zip(pts, pts[1:]))", "line": 262, "sig": "def auc(pts: Iterable[tuple[float, float]]) -> float", "doc": "ROC area under (pf, pd) points, joined to (0,0) and (1,1).", "group": 5, "rec": false, "calls": [], "callers": [], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">auc<\/span>(pts: Iterable[tuple[float, float]]) -&gt; float:\n  <span class=\"str\">\"ROC area under (pf, pd) points, joined to (0,0) and (1,1).\"<\/span>\n  pts = sorted([(<span class=\"num\">0<\/span>,<span class=\"num\">0<\/span>)] + list(pts) + [(<span class=\"num\">1<\/span>,<span class=\"num\">1<\/span>)])\n  <span class=\"kw\">return<\/span> sum((x2-x1)*(y1+y2)/<span class=\"num\">2<\/span> <span class=\"kw\">for<\/span> (x1,y1),(x2,y2) <span class=\"kw\">in<\/span> zip(pts, pts[<span class=\"num\">1<\/span>:]))"}, "xval": {"src": "def xval(rows: Rows, m: int = 5,\n         n: int = 5) -> Iterator[tuple[Rows, Rows]]:\n  \"m times: shuffle, cut n ways, yield each (train, test). 5x5 = 25.\"\n  for _ in range(m):\n    rs = shuffle(rows)\n    for i in range(n):\n      yield [r for j,r in enumerate(rs) if j % n != i], rs[i::n]", "line": 267, "sig": "def xval(rows: Rows, m: int = 5,", "doc": "m times: shuffle, cut n ways, yield each (train, test). 5x5 = 25.", "group": 5, "rec": false, "calls": ["shuffle"], "callers": ["xrank"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">xval<\/span>(rows: Rows, m: int = <span class=\"num\">5<\/span>,\n         n: int = <span class=\"num\">5<\/span>) -&gt; Iterator[tuple[Rows, Rows]]:\n  <span class=\"str\">\"m times: shuffle, cut n ways, yield each (train, test). 5x5 = 25.\"<\/span>\n  <span class=\"kw\">for<\/span> _ <span class=\"kw\">in<\/span> range(m):\n    rs = <span class=\"ref\">shuffle<\/span>(rows)\n    <span class=\"kw\">for<\/span> i <span class=\"kw\">in<\/span> range(n):\n      <span class=\"kw\">yield<\/span> [r <span class=\"kw\">for<\/span> j,r <span class=\"kw\">in<\/span> enumerate(rs) <span class=\"kw\">if<\/span> j % n != i], rs[i::n]"}, "acc": {"src": "def acc(t: o, rows: Rows, guess: Callable[[Row], Atom]) -> float:\n  \"Fraction of rows where guess(row) matches t's '!' column.\"\n  at = t.cols.klass; return mean(guess(r) == r[at] for r in rows)", "line": 275, "sig": "def acc(t: o, rows: Rows, guess: Callable[[Row], Atom]) -> float", "doc": "Fraction of rows where guess(row) matches t's '!' column.", "group": 5, "rec": false, "calls": ["mean"], "callers": [], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">acc<\/span>(t: o, rows: Rows, guess: Callable[[Row], Atom]) -&gt; float:\n  <span class=\"str\">\"Fraction of rows where guess(row) matches t's '!' column.\"<\/span>\n  at = t.cols.klass; <span class=\"kw\">return<\/span> <span class=\"ref\">mean<\/span>(guess(r) == r[at] <span class=\"kw\">for<\/span> r <span class=\"kw\">in<\/span> rows)"}, "csvs": {"src": "def csvs(fs: list[str],\n         dir: str = \"classify\") -> Iterator[tuple[str, o]]:\n  \"(name, table) per moot data set in fs, each loaded when needed.\"\n  for f in fs: yield f.split(\"/\")[-1], data(f\"~/gits/moot/{dir}/{f}.csv\")", "line": 279, "sig": "def csvs(fs: list[str],", "doc": "(name, table) per moot data set in fs, each loaded when needed.", "group": 5, "rec": false, "calls": ["data"], "callers": ["xrank"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">csvs<\/span>(fs: list[str],\n         dir: str = <span class=\"str\">\"classify\"<\/span>) -&gt; Iterator[tuple[str, o]]:\n  <span class=\"str\">\"(name, table) per moot data set in fs, each loaded when needed.\"<\/span>\n  <span class=\"kw\">for<\/span> f <span class=\"kw\">in<\/span> fs: <span class=\"kw\">yield<\/span> f.split(<span class=\"str\">\"/\"<\/span>)[-<span class=\"num\">1<\/span>], <span class=\"ref\">data<\/span>(f\"~/gits/moot/{dir}/{f}.csv\")"}, "rank": {"src": "def rank(one: Callable, datas: Iterable[tuple[str, Any]],\n         more: bool = True, f: Callable = lambda x: f\"{x:.3g}\",\n         eps: float | None = None) -> dict[str, int]:\n  \"Rank rxs per (name,x) in datas, via one(x) -> (rx,score)s. Keeps `the`.\"\n  old = dict(vars(the))\n  def each():\n    for name, x in datas:\n      got = {}\n      for rx, s in one(x): got.setdefault(rx, []).append(s)\n      yield name, got\n  try: return report(each, more, f, eps)\n  finally: vars(the).update(old)", "line": 284, "sig": "def rank(one: Callable, datas: Iterable[tuple[str, Any]],", "doc": "Rank rxs per (name,x) in datas, via one(x) -> (rx,score)s. Keeps `the`.", "group": 5, "rec": false, "calls": ["report"], "callers": ["xrank"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">rank<\/span>(one: Callable, datas: Iterable[tuple[str, Any]],\n         more: bool = <span class=\"kw\">True<\/span>, f: Callable = <span class=\"kw\">lambda<\/span> x: f\"{x:.3g}\",\n         eps: float | <span class=\"kw\">None<\/span> = <span class=\"kw\">None<\/span>) -&gt; dict[str, int]:\n  <span class=\"str\">\"Rank rxs per (name,x) in datas, via one(x) -&gt; (rx,score)s. Keeps `the`.\"<\/span>\n  old = dict(vars(the))\n  <span class=\"kw\">def<\/span> <span class=\"def\">each<\/span>():\n    <span class=\"kw\">for<\/span> name, x <span class=\"kw\">in<\/span> datas:\n      got = {}\n      <span class=\"kw\">for<\/span> rx, s <span class=\"kw\">in<\/span> one(x): got.setdefault(rx, []).append(s)\n      <span class=\"kw\">yield<\/span> name, got\n  <span class=\"kw\">try<\/span>: <span class=\"kw\">return<\/span> <span class=\"ref\">report<\/span>(each, more, f, eps)\n  <span class=\"kw\">finally<\/span>: vars(the).update(old)"}, "xrank": {"src": "def xrank(one: Callable, fs: list[str] = CLASSIFY10,\n          rows: Callable | None = None,\n          f: Callable = lambda x: f\"{100*x:.0f}\",\n          **kw) -> dict[str, int]:\n  \"rank csvs(fs), 5x5 xval of rows(t); one(t,train,test) -> (rx,score)s.\"\n  def cv(t):\n    for train, test in xval(rows(t) if rows else t.rows):\n      yield from one(t, train, test)\n  return rank(cv, csvs(fs), f=f, **kw)", "line": 297, "sig": "def xrank(one: Callable, fs: list[str] = CLASSIFY10,", "doc": "rank csvs(fs), 5x5 xval of rows(t); one(t,train,test) -> (rx,score)s.", "group": 5, "rec": false, "calls": ["xval", "csvs", "rank"], "callers": [], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">xrank<\/span>(one: Callable, fs: list[str] = CLASSIFY10,\n          rows: Callable | <span class=\"kw\">None<\/span> = <span class=\"kw\">None<\/span>,\n          f: Callable = <span class=\"kw\">lambda<\/span> x: f\"{<span class=\"num\">100<\/span>*x:.0f}\",\n          **kw) -&gt; dict[str, int]:\n  <span class=\"str\">\"rank csvs(fs), 5x5 xval of rows(t); one(t,train,test) -&gt; (rx,score)s.\"<\/span>\n  <span class=\"kw\">def<\/span> <span class=\"def\">cv<\/span>(t):\n    <span class=\"kw\">for<\/span> train, test <span class=\"kw\">in<\/span> <span class=\"ref\">xval<\/span>(rows(t) <span class=\"kw\">if<\/span> rows <span class=\"kw\">else<\/span> t.rows):\n      <span class=\"kw\">yield<\/span> <span class=\"kw\">from<\/span> one(t, train, test)\n  <span class=\"kw\">return<\/span> <span class=\"ref\">rank<\/span>(cv, <span class=\"ref\">csvs<\/span>(fs), f=f, **kw)"}, "showends": {"src": "def showends(rows: Rows, cells: Callable[[Row], Iterable],\n             n: int = 3) -> None:\n  \"Print the first and last n rows, each after cells(row); '...' between.\"\n  for r in rows[:n] + [\"...\"] + rows[-n:]:\n    print(r) if r == \"...\" else print(*cells(r), *r, sep=\"\\t\")", "line": 307, "sig": "def showends(rows: Rows, cells: Callable[[Row], Iterable],", "doc": "Print the first and last n rows, each after cells(row); '...' between.", "group": 5, "rec": false, "calls": [], "callers": [], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">showends<\/span>(rows: Rows, cells: Callable[[Row], Iterable],\n             n: int = <span class=\"num\">3<\/span>) -&gt; <span class=\"kw\">None<\/span>:\n  <span class=\"str\">\"Print the first and last n rows, each after cells(row); '...' between.\"<\/span>\n  <span class=\"kw\">for<\/span> r <span class=\"kw\">in<\/span> rows[:n] + [<span class=\"str\">\"...\"<\/span>] + rows[-n:]:\n    print(r) <span class=\"kw\">if<\/span> r == <span class=\"str\">\"...\"<\/span> <span class=\"kw\">else<\/span> print(*cells(r), *r, sep=<span class=\"str\">\"\\t\"<\/span>)"}, "halves": {"src": "def halves(t: o) -> tuple[o, Rows]:\n  \"Shuffle rows; return (table of first half, other rows).\"\n  rs = t.rows[:]; random.shuffle(rs); n = len(rs)//2\n  return clone(t, rs[:n]), rs[n:]", "line": 313, "sig": "def halves(t: o) -> tuple[o, Rows]", "doc": "Shuffle rows; return (table of first half, other rows).", "group": 5, "rec": false, "calls": ["clone"], "callers": [], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">halves<\/span>(t: o) -&gt; tuple[o, Rows]:\n  <span class=\"str\">\"Shuffle rows; return (table of first half, other rows).\"<\/span>\n  rs = t.rows[:]; random.shuffle(rs); n = len(rs)//<span class=\"num\">2<\/span>\n  <span class=\"kw\">return<\/span> <span class=\"ref\">clone<\/span>(t, rs[:n]), rs[n:]"}, "test_help": {"src": "def test_help() -> None:\n  \"This file's doc and usage, then options from every file it loaded.\"\n  me = sys.modules[\"__main__\"]; doc = me.__doc__ or \"\"\n  opt = lambda txt: [l for l in txt.split(\"\\n\") if re.match(r\" +\\w+=\", l)]\n  print(doc.split(\"Options:\")[0].strip(\"\\n\"))\n  print(f\"\\nUsage: ./{os.path.basename(me.__file__)} [--option value]...\"\n        \" [--xxx]...\")\n  print(\"\\nActions:\", *[f\"  {a:<16} {b}\" for a,b in [\n    (\"-h\", \"help\"), (\"--xxx\", \"run test xxx\"),\n    (\"--tests\", \"list all tests\"), (\"--all\", \"run all tests\")]], sep=\"\\n\")\n  opts = opt(doc) + [l for txt in _docs if txt != doc for l in opt(txt)]\n  if opts: print(\"\\nOptions:\", *opts, sep=\"\\n\")", "line": 319, "sig": "def test_help() -> None", "doc": "This file's doc and usage, then options from every file it loaded.", "group": 6, "rec": false, "calls": [], "callers": ["test_h"], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">test_help<\/span>() -&gt; <span class=\"kw\">None<\/span>:\n  <span class=\"str\">\"This file's doc and usage, then options from every file it loaded.\"<\/span>\n  me = sys.modules[<span class=\"str\">\"__main__\"<\/span>]; doc = me.__doc__ <span class=\"kw\">or<\/span> <span class=\"str\">\"\"<\/span>\n  opt = <span class=\"kw\">lambda<\/span> txt: [l <span class=\"kw\">for<\/span> l <span class=\"kw\">in<\/span> txt.split(<span class=\"str\">\"\\n\"<\/span>) <span class=\"kw\">if<\/span> re.<span class=\"kw\">match<\/span>(<span class=\"str\">r\" +\\w+=\"<\/span>, l)]\n  print(doc.split(<span class=\"str\">\"Options:\"<\/span>)[<span class=\"num\">0<\/span>].strip(<span class=\"str\">\"\\n\"<\/span>))\n  print(f\"\\nUsage: ./{os.path.basename(me.__file__)} [--option value]...\"\n        <span class=\"str\">\" [--xxx]...\"<\/span>)\n  print(<span class=\"str\">\"\\nActions:\"<\/span>, *[f\"  {a:&lt;16} {b}\" <span class=\"kw\">for<\/span> a,b <span class=\"kw\">in<\/span> [\n    (<span class=\"str\">\"-h\"<\/span>, <span class=\"str\">\"help\"<\/span>), (<span class=\"str\">\"--xxx\"<\/span>, <span class=\"str\">\"run test xxx\"<\/span>),\n    (<span class=\"str\">\"--tests\"<\/span>, <span class=\"str\">\"list all tests\"<\/span>), (<span class=\"str\">\"--all\"<\/span>, <span class=\"str\">\"run all tests\"<\/span>)]], sep=<span class=\"str\">\"\\n\"<\/span>)\n  opts = opt(doc) + [l <span class=\"kw\">for<\/span> txt <span class=\"kw\">in<\/span> _docs <span class=\"kw\">if<\/span> txt != doc <span class=\"kw\">for<\/span> l <span class=\"kw\">in<\/span> opt(txt)]\n  <span class=\"kw\">if<\/span> opts: print(<span class=\"str\">\"\\nOptions:\"<\/span>, *opts, sep=<span class=\"str\">\"\\n\"<\/span>)"}, "test_h": {"src": "test_h = test_help", "line": 332, "sig": "test_h = test_help", "doc": "Alias for test_help.", "group": 6, "rec": false, "calls": ["test_help"], "callers": [], "html": "<span class=\"ref\">test_h<\/span> = <span class=\"ref\">test_help<\/span>"}, "test_tests": {"src": "def test_tests() -> None:\n  \"List this file's tests, with their docstrings.\"\n  fs = vars(sys.modules[\"__main__\"])\n  for k in sorted((k for k in fs if k.startswith(\"test_\")),\n                  key=lambda k: k in _BUILTIN):\n    if k != \"test_h\": print(f\"  -{k[5:]:10} {fs[k].__doc__ or ''}\")", "line": 336, "sig": "def test_tests() -> None", "doc": "List this file's tests, with their docstrings.", "group": 6, "rec": false, "calls": [], "callers": [], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">test_tests<\/span>() -&gt; <span class=\"kw\">None<\/span>:\n  <span class=\"str\">\"List this file's tests, with their docstrings.\"<\/span>\n  fs = vars(sys.modules[<span class=\"str\">\"__main__\"<\/span>])\n  <span class=\"kw\">for<\/span> k <span class=\"kw\">in<\/span> sorted((k <span class=\"kw\">for<\/span> k <span class=\"kw\">in<\/span> fs <span class=\"kw\">if<\/span> k.startswith(<span class=\"str\">\"test_\"<\/span>)),\n                  key=<span class=\"kw\">lambda<\/span> k: k <span class=\"kw\">in<\/span> _BUILTIN):\n    <span class=\"kw\">if<\/span> k != <span class=\"str\">\"test_h\"<\/span>: print(f\"  -{k[<span class=\"num\">5<\/span>:]:10} {fs[k].__doc__ <span class=\"kw\">or<\/span> <span class=\"str\">''<\/span>}\")"}, "test_all": {"src": "def test_all() -> None:\n  \"Run this module's tests (reseed, restore `the`); on error, show trace.\"\n  bad, old = 0, dict(vars(the))\n  for k,fn in list(vars(sys.modules[\"__main__\"]).items()):\n    if k.startswith(\"test_\") and k not in _BUILTIN:\n      print(f\"\\n# {k}\"); random.seed(the.seed)\n      try: fn()\n      except Exception: bad += 1; traceback.print_exc(file=sys.stdout)\n      finally: vars(the).update(old)\n  print(f\"\\n# {bad} failure(s)\")", "line": 343, "sig": "def test_all() -> None", "doc": "Run this module's tests (reseed, restore `the`); on error, show trace.", "group": 6, "rec": false, "calls": [], "callers": [], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">test_all<\/span>() -&gt; <span class=\"kw\">None<\/span>:\n  <span class=\"str\">\"Run this module's tests (reseed, restore `the`); on error, show trace.\"<\/span>\n  bad, old = <span class=\"num\">0<\/span>, dict(vars(the))\n  <span class=\"kw\">for<\/span> k,fn <span class=\"kw\">in<\/span> list(vars(sys.modules[<span class=\"str\">\"__main__\"<\/span>]).items()):\n    <span class=\"kw\">if<\/span> k.startswith(<span class=\"str\">\"test_\"<\/span>) <span class=\"kw\">and<\/span> k <span class=\"kw\">not<\/span> <span class=\"kw\">in<\/span> _BUILTIN:\n      print(f\"\\n# {k}\"); random.seed(the.seed)\n      <span class=\"kw\">try<\/span>: fn()\n      <span class=\"kw\">except<\/span> Exception: bad += <span class=\"num\">1<\/span>; traceback.print_exc(file=sys.stdout)\n      <span class=\"kw\">finally<\/span>: vars(the).update(old)\n  print(f\"\\n# {bad} failure(s)\")"}, "cli": {"src": "def cli(args: list[str], funs: dict[str, Any]) -> None:\n  \"-x runs funs's test_x; -key val sets the.key.\"\n  while args:\n    random.seed(the.seed)\n    k = re.sub(r\"^-+\", \"\", args.pop(0))\n    if fn := funs.get(f\"test_{k}\"): fn()\n    elif k in vars(the): vars(the)[k] = coerce(args.pop(0))\n    else: print(\"unknown?\", k)", "line": 355, "sig": "def cli(args: list[str], funs: dict[str, Any]) -> None", "doc": "-x runs funs's test_x; -key val sets the.key.", "group": 6, "rec": false, "calls": ["coerce"], "callers": [], "html": "<span class=\"kw\">def<\/span> <span class=\"def\">cli<\/span>(args: list[str], funs: dict[str, Any]) -&gt; <span class=\"kw\">None<\/span>:\n  <span class=\"str\">\"-x runs funs's test_x; -key val sets the.key.\"<\/span>\n  <span class=\"kw\">while<\/span> args:\n    random.seed(the.seed)\n    k = re.sub(<span class=\"str\">r\"^-+\"<\/span>, <span class=\"str\">\"\"<\/span>, args.pop(<span class=\"num\">0<\/span>))\n    <span class=\"kw\">if<\/span> fn := funs.get(f\"test_{k}\"): fn()\n    <span class=\"kw\">elif<\/span> k <span class=\"kw\">in<\/span> vars(the): vars(the)[k] = <span class=\"ref\">coerce<\/span>(args.pop(<span class=\"num\">0<\/span>))\n    <span class=\"kw\">else<\/span>: print(<span class=\"str\">\"unknown?\"<\/span>, k)"}};
+const GROUPS = [...document.querySelectorAll(".key")].map(b => b.textContent);
+const svg = document.querySelector(".graph svg");
+const $ = id => document.getElementById(id);
+
+function reach(name, seen = new Set()) {
+  for (const c of F[name].calls)
+    if (!seen.has(c)) { seen.add(c); reach(c, seen); }
+  return seen;
+}
+
+function chips(el, names) {
+  el.textContent = "";
+  if (!names.length) {
+    const s = document.createElement("span");
+    s.className = "none"; s.textContent = "nothing in core.py";
+    el.append(s); return;
+  }
+  for (const n of names) {
+    const b = document.createElement("button");
+    b.className = "fn"; b.dataset.fn = n; b.textContent = n;
+    el.append(b);
+  }
+}
+
+function select(name) {
+  const f = F[name]; if (!f) return;
+  svg.classList.add("picked");
+  for (const b of document.querySelectorAll(".key"))
+    b.setAttribute("aria-pressed", "false");
+  const near = new Set([...f.calls, ...f.callers]);
+  for (const g of svg.querySelectorAll(".node")) {
+    g.classList.toggle("sel", g.dataset.fn === name);
+    g.classList.toggle("on", near.has(g.dataset.fn));
+  }
+  for (const e of svg.querySelectorAll(".edge")) {
+    e.classList.toggle("out", e.dataset.a === name);
+    e.classList.toggle("in", e.dataset.b === name);
+  }
+  $("p-name").textContent = f.sig;
+  $("p-where").textContent =
+    "core.py line " + f.line + " · " + GROUPS[f.group];
+  $("p-doc").textContent = f.doc;
+  $("p-src").innerHTML = f.html;
+  chips($("p-calls"), f.calls);
+  chips($("p-callers"), f.callers);
+  const r = reach(name).size;
+  $("p-reach").textContent = r
+    ? r + " of " + (Object.keys(F).length - 1) + " other functions"
+    : "no other function";
+}
+
+function group(k) {
+  svg.classList.add("picked");
+  for (const g of svg.querySelectorAll(".node")) {
+    g.classList.remove("sel");
+    g.classList.toggle("on", String(F[g.dataset.fn].group) === k);
+  }
+  for (const e of svg.querySelectorAll(".edge"))
+    e.classList.remove("out", "in");
+  for (const b of document.querySelectorAll(".key"))
+    b.setAttribute("aria-pressed", String(b.dataset.group === k));
+}
+
+document.addEventListener("click", e => {
+  const key = e.target.closest(".key");
+  if (key) return group(key.dataset.group);
+  const t = e.target.closest("[data-fn]");
+  if (!t) return;
+  select(t.dataset.fn);
+  if (t.closest("main"))
+    $("graph").scrollIntoView({ block: "start" });
+});
+document.addEventListener("keydown", e => {
+  const t = e.target.closest && e.target.closest(".node");
+  if (t && (e.key === "Enter" || e.key === " ")) {
+    e.preventDefault(); select(t.dataset.fn);
+  }
+});
+select("same");
+</script>
+</body>
+</html>
