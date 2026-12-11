@@ -1,12 +1,12 @@
 #!/usr/bin/env -S python3 -B
 # vim: set et ts=2 sw=2 sts=2 cc=75 :
 """
-skills.py : treatmint's ten skills, each an eval(t, option) and its options
+skills.py : treatmint's ten skills: queries where reading y costs a label
 (c) 2026 Tim Menzies <timm@ieee.org>, MIT license
 """
 from core import *
 from tree import Tree, leaf, cuts, selects
-from plan import seek, bayesian, win, treat
+from plan import seek, centroid, bayesian, win, treat
 from knn  import knn, KERNELS
 from bayes import likes
 from opt  import sa, ls, de, last, oracle
@@ -20,32 +20,90 @@ def Y(t):
 class Skill:
   "eval, more (bigger=better?), opts. `| f` or `| (name, f, args..)`."
   def __init__(i, eval, more):
-    i.eval, i.more, i.best, i.opts = eval, more, None, {}
+    i.eval, i.more, i.best = eval, more, None
+    i.opts, i.ceilings = {}, set()
   def __or__(i, x):
-    top = type(x) is Best; x = x.x if top else x
+    mark = type(x); x = x.x if mark in (Best, Ceiling) else x
     name, f, *args = x if type(x) is tuple else (x.__name__, x)
     if args: f = partial(f, *args)        # (name,f,a,b) => f(a,b,...)
     i.opts[name] = f
-    if top: i.best = name
+    if mark is Best: i.best = name
+    if mark is Ceiling: i.ceilings.add(name)
     return i
 
 class Best:
   "Marks the option a skill uses by default: `| best(f)`."
   def __init__(i, *x): i.x = x if len(x) > 1 else x[0]
 
-best = Best
+class Ceiling(Best):
+  "Marks an option that reads every label: shown, but never the best."
+
+best, ceiling = Best, Ceiling
 def up(f):   return Skill(f, True)              # bigger scores are better
 def down(f): return Skill(f, False)             # smaller scores are better
 
-# --- remember: find the unusually great rows -----------------------
-def remember(t, m):
-  "Mean win of the 10 rows m thinks greatest."
-  w = win(t); return mean(map(w, m(t)[:10]))
+# --- slots: label >> model (each skill's eval then scores and picks) -
+class Plan:
+  "A sentence: which rows to label, then what to learn from them."
+  def __init__(i, label, learn=None): i.label, i.learn = label, learn
+  def __rshift__(i, learn): return Plan(i.label, learn)
 
-def tree_rank(t):
-  "Label seek's rows, grow a tree, rank every row by its leaf."
-  T = Tree(clone(t, seek(t)))
-  return sorted(t.rows, key=lambda r: mid(leaf(T,r).y))
+def labels(acquire):
+  "Label the.budget rows: a few at random, then those acquire likes."
+  def f(t): return seek(t, acquire=acquire)
+  return Plan(f)
+
+def _every(t): return t.rows
+def _nobody(t): return []
+every, nobody = Plan(_every), Plan(_nobody)     # all labels; no labels
+
+def rand(*_):
+  "Fits any slot: an acquirer, a learner or a scorer that knows nothing."
+  def f(*_): return random.random()
+  return f
+
+# Learners: f(train, y) -> (row -> predicted y). Only truth may read y
+# outside train.
+def truth(train, y): return y                   # the ceiling: every label
+
+def seen(train, y):
+  "No model: a labelled row's own y; unlabelled rows rank last."
+  ids = {id(r) for r in train.rows}
+  def f(r): return y(r) if id(r) in ids else 1e32
+  return f
+
+def tree(train, y):
+  T = Tree(train, y)
+  def f(r): return mid(leaf(T,r).y)
+  return f
+
+def near(k, kern):
+  "k nearest labelled rows, kernel-weighted."
+  def learn(train, y):
+    def f(r):
+      rs = sorted((distx(train,r,s), y(s)) for s in train.rows)
+      return knn(rs[:k+1], k, KERNELS[kern])
+    return f
+  return learn
+
+def average(train, y):
+  mu = mean(map(y, train.rows))
+  def f(r): return mu
+  return f
+
+def shallow(frac):
+  "Tree, leaves >= frac of rows (smaller frac = longer explanations)."
+  def learn(train, y):
+    keep, the.leaf = the.leaf, max(2, int(frac * len(train.rows)))
+    try: return tree(train, y)
+    finally: the.leaf = keep
+  return learn
+
+# --- remember: find the unusually great rows -----------------------
+def remember(t, p):
+  "Mean win of the 10 rows ranked best by plan p's labels and model."
+  g = p.learn(clone(t, p.label(t)), Y(t)); w = win(t)
+  return mean(map(w, sorted(t.rows, key=g)[:10]))
 
 # --- guess: predict y for unseen rows ------------------------------
 def guess(t, m):
@@ -54,20 +112,6 @@ def guess(t, m):
   mu = mean(map(y, train.rows))
   err = lambda g: mean(abs(g(r) - y(r)) for r in test)
   return 100 * err(f) / (err(lambda r: mu) + 1e-32)
-
-def treeg(train, y):
-  T = Tree(train, y); return lambda r: mid(leaf(T,r).y)
-
-def knng(k, kern):
-  def learn(train, y):
-    def f(r):
-      near = sorted((distx(train,r,s), y(s)) for s in train.rows)
-      return knn(near[:k+1], k, KERNELS[kern])
-    return f
-  return learn
-
-def meang(train, y):
-  mu = mean(map(y, train.rows)); return lambda r: mu
 
 # --- certify: say when "better" is real ----------------------------
 def certify(t, m):
@@ -128,18 +172,11 @@ def worst_leaf(train, y):
   return lambda r: leaf(T,r) is bad
 
 # --- justify: short, faithful explanations -------------------------
-def shallow(frac):
-  "Tree, leaves >= frac of rows (smaller=shorter), scored like guess."
-  def learn(train, y):
-    keep, the.leaf = the.leaf, max(2, int(frac * len(train.rows)))
-    try: return treeg(train, y)
-    finally: the.leaf = keep
-  return learn
-
+# (its options are shallow trees; it is scored like guess)
 # --- choose: find the best, labelling few --------------------------
-def choose(t, m):
-  "Win of the best of the rows m labels."
-  return win(t)(min(m(t), key=Y(t)))
+def choose(t, p):
+  "Win of the best of the rows plan p labels."
+  return win(t)(min(p.label(t), key=Y(t)))
 
 # --- fix: the change that most improves a row ----------------------
 def fix(t, m):
@@ -200,14 +237,10 @@ def opt(run):
   return lambda t, known, rest: last(run(clone(t,rest), oracle(known)))[1]
 
 # --- option helpers (named, so SKILLS needs no lambdas) -----------
-def ranked(t):   return sorted(t.rows, key=Y(t))             # every label
-def shuffled(t): return shuffle(t.rows)
 def over_e(n):   return n / math.e
 def first(rows, y): return rows[0]
 def gap(a, b):   return abs(mean(a) - mean(b))
 def under(stat, key, a, b): return stat(a, b) <= vars(the)[key]
-def bayes(t):    return seek(t, acquire=bayesian)
-def sampled(t):  return random.sample(t.rows, the.budget)
 def seek1(t, known, rest): return seek(t, rest)[0]
 def best_known(t, known, rest): return min(known.rows, key=Y(known))
 
@@ -221,75 +254,86 @@ def unchanged(t, lab, y):
   def f(r): return r
   return f
 
-def noise(t):
-  "Score oddness at random."
-  def f(r): return random.random()
-  return f
-
 # -------------------------------------------------------------------
+# Each skill is a SQL query made hard because reading y costs a label.
+# Options fill the slots (label >> model); the skill scores and picks.
 SKILLS = dict(
-  # find the unusually great rows
+  # SELECT * FROM rows ORDER BY y LIMIT 10
+  #   -- y is costly: label a few, model them, order by the guess
   remember = up(remember)
-    | best("sorted", ranked)                        # every label
-    | seek                                          # the.budget labels
-    | ("tree",   tree_rank)                         # those + a model
-    | ("random", shuffled),
+    | ceiling("sorted", every >> truth)             # labels are free
+    | best("seek",  labels(centroid) >> seen)       # no model
+    | ("tree",   labels(centroid) >> tree)
+    | ("nn1",    labels(centroid) >> near(1,"u"))
+    | ("rtree",  labels(rand) >> tree)              # random labels
+    | ("random", nobody >> rand),
 
-  # predict y for unseen rows
+  # SELECT y FROM rows WHERE unseen
+  #   -- label half; a model's guess stands in for y
   guess = down(guess)
-    | best("tree", treeg)
-    | ("nn1",  knng(1,"u"))
-    | ("tri4", knng(4,"t"))
-    | ("mean", meang),
+    | ceiling(truth)
+    | best(tree)
+    | ("nn1",    near(1,"u"))
+    | ("tri4",   near(4,"t"))
+    | ("mean",   average)
+    | ("random", rand),
 
-  # say when "better" is real
+  # SELECT avg(y) FROM a;  SELECT avg(y) FROM b
+  #   -- is the gap between the two real, or noise?
   certify = up(certify)
     | same
     | ("cliffs", under, cliffs, "cliffs")
     | best("ks", under, ks, "ks")
     | ("eps",    under, gap, "eps"),
 
-  # decide on the spot, as rows stream in
+  # SELECT * FROM stream ORDER BY y LIMIT 1
+  #   -- one pass: take a row or lose it, no going back
   flow = up(flow)
     | best("e", look(over_e))                       # 37% rule
     | ("sqrt", look(sqrt))
     | ("sd",   below_sd)
     | first,
 
-  # why are the bad rows bad?
+  # SELECT * FROM rows WHERE rule
+  #   -- learn the rule that selects the rows with bad y
   blame = up(blame)
     | ("cut",    worst_cut)
     | best("leaf", worst_leaf)
     | ("random", coin),
 
-  # short, faithful explanations
+  # SELECT y FROM rows WHERE unseen
+  #   -- as guess, but the model must be short enough to read
   justify = down(guess)
     | ("n/4",  shallow(1/4))
     | ("n/8",  shallow(1/8))
     | ("n/16", shallow(1/16))
     | best("n/32", shallow(1/32)),
 
-  # find the best, labelling few
+  # SELECT * FROM rows ORDER BY y LIMIT 1
+  #   -- with only the.budget labels: which rows to label?
   choose = up(choose)
-    | seek
-    | best(bayes)
-    | ("random", sampled),
+    | ("seek",   labels(centroid))
+    | best("bayes", labels(bayesian))
+    | ("random", labels(rand)),
 
-  # the change that most improves a row
+  # UPDATE rows SET x = better_x
+  #   -- learn which change to a row's x improves its y
   fix = up(fix)
     | ("treat1", treatk(1))
     | best("treat4", treatk(4))
     | ("copy",   copy_better)
     | ("none",   unchanged),
 
-  # find the typos and the scams
+  # SELECT * FROM rows ORDER BY oddness DESC LIMIT 10
+  #   -- no y at all: what makes a row odd?
   spot = up(spot)
     | ("knn",    far, 1)
     | ("all",    far, None)
     | best("nb", unlikely)
-    | ("random", noise),
+    | ("random", rand),
 
-  # our chooser against the field
+  # EXPLAIN SELECT * FROM rows ORDER BY y LIMIT 1
+  #   -- many plans for one query: which finds the better row?
   race = up(race)
     | best("seek", seek1)
     | ("sa",    opt(sa))
