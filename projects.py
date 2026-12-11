@@ -6,18 +6,17 @@ projects.py : treatmint's project estimation: ten asks, on nasa93dem
 """
 from skills import *
 
-ASKS = [                        # one per skill, in SKILLS order
-  'From 93 past projects, find the unusually productive',
-  'Guess effort and defects before the project starts',
-  'Say when one practice really beats another',
-  'Assess new project proposals as they arrive',
-  'Say why the troubled projects blew their budgets',
-  'Justify an estimate to a skeptical manager',
-  'Find project settings giving most code for least pain',
-  'Find the cheapest process change rescuing a risky project',
-  'Spot a project record that is a typo, or a lie',
-  "Race our estimator against the field's best",
-]
+ASKS = dict(                    # skill = its ask
+  remember = 'From 93 past projects, find the unusually productive',
+  guess    = 'Guess effort and defects before the project starts',
+  certify  = 'Say when one practice really beats another',
+  flow     = 'Assess new project proposals as they arrive',
+  blame    = 'Say why the troubled projects blew their budgets',
+  justify  = 'Justify an estimate to a skeptical manager',
+  choose   = 'Find project settings giving most code for least pain',
+  fix      = 'Find the cheapest process change rescuing a risky project',
+  spot     = 'Spot a project record that is a typo, or a lie',
+  race     = "Race our estimator against the field's best")
 
 def test_asks():
   "Each ask: its skill, the best option, that option's score."

@@ -10,14 +10,32 @@ from plan import seek, bayesian, win, treat
 from knn  import knn, KERNELS
 from bayes import likes
 from opt  import sa, ls, de, last, oracle
+from functools import partial
 
 def Y(t):
   "disty on t, cached per row."
   d = {id(r): disty(t,r) for r in t.rows}
   return lambda r: d[id(r)] if id(r) in d else disty(t,r)
 
-def Skill(more, eval, best, **opts):
-  return o(more=more, eval=eval, best=best, opts=opts)
+class Skill:
+  "eval, more (bigger=better?), opts. `| f` or `| (name, f, args..)`."
+  def __init__(i, eval, more):
+    i.eval, i.more, i.best, i.opts = eval, more, None, {}
+  def __or__(i, x):
+    top = type(x) is Best; x = x.x if top else x
+    name, f, *args = x if type(x) is tuple else (x.__name__, x)
+    if args: f = partial(f, *args)        # (name,f,a,b) => f(a,b,...)
+    i.opts[name] = f
+    if top: i.best = name
+    return i
+
+class Best:
+  "Marks the option a skill uses by default: `| best(f)`."
+  def __init__(i, *x): i.x = x if len(x) > 1 else x[0]
+
+best = Best
+def up(f):   return Skill(f, True)              # bigger scores are better
+def down(f): return Skill(f, False)             # smaller scores are better
 
 # --- remember: find the unusually great rows -----------------------
 def remember(t, m):
@@ -160,11 +178,11 @@ def spot(t, m):
   top = sorted(rows, key=odd, reverse=True)[:10]
   return 100 * len({id(r) for r in top} & {id(r) for r in bad}) / 10
 
-def far_knn(t):
-  return lambda r: min(distx(t,r,s) for s in t.rows if s is not r)
-
-def far_mid(t):
-  c = mid(t); return lambda r: distx(t,r,c)
+def far(k, t):
+  "Oddness: mean distance to the k nearest other rows (None = all)."
+  def f(r):
+    return mean(sorted(distx(t,r,s) for s in t.rows if s is not r)[:k])
+  return f
 
 def unlikely(t):
   return lambda r: -likes(t, r, len(t.rows), 1)
@@ -181,69 +199,109 @@ def opt(run):
   "An optimizer, steered by an oracle of the known labels."
   return lambda t, known, rest: last(run(clone(t,rest), oracle(known)))[1]
 
+# --- option helpers (named, so SKILLS needs no lambdas) -----------
+def ranked(t):   return sorted(t.rows, key=Y(t))             # every label
+def shuffled(t): return shuffle(t.rows)
+def over_e(n):   return n / math.e
+def first(rows, y): return rows[0]
+def gap(a, b):   return abs(mean(a) - mean(b))
+def under(stat, key, a, b): return stat(a, b) <= vars(the)[key]
+def bayes(t):    return seek(t, acquire=bayesian)
+def sampled(t):  return random.sample(t.rows, the.budget)
+def seek1(t, known, rest): return seek(t, rest)[0]
+def best_known(t, known, rest): return min(known.rows, key=Y(known))
+
+def coin(train, y):
+  "Blame 30% of rows, at random."
+  def f(r): return random.random() < .3
+  return f
+
+def unchanged(t, lab, y):
+  "Fix nothing."
+  def f(r): return r
+  return f
+
+def noise(t):
+  "Score oddness at random."
+  def f(r): return random.random()
+  return f
+
 # -------------------------------------------------------------------
 SKILLS = dict(
   # find the unusually great rows
-  remember = Skill(True, remember, "sorted",
-    sorted = lambda t: sorted(t.rows, key=Y(t)),     # every label
-    seek   = lambda t: seek(t),                      # the.budget labels
-    tree   = tree_rank,                              # those + a model
-    random = lambda t: shuffle(t.rows)),
+  remember = up(remember)
+    | best("sorted", ranked)                        # every label
+    | seek                                          # the.budget labels
+    | ("tree",   tree_rank)                         # those + a model
+    | ("random", shuffled),
 
   # predict y for unseen rows
-  guess = Skill(False, guess, "tree",
-    tree = treeg, nn1 = knng(1,"u"), tri4 = knng(4,"t"), mean = meang),
+  guess = down(guess)
+    | best("tree", treeg)
+    | ("nn1",  knng(1,"u"))
+    | ("tri4", knng(4,"t"))
+    | ("mean", meang),
 
   # say when "better" is real
-  certify = Skill(True, certify, "ks",
-    same   = same,
-    cliffs = lambda a,b: cliffs(a,b) <= the.cliffs,
-    ks     = lambda a,b: ks(a,b) <= the.ks,
-    eps    = lambda a,b: abs(mean(a) - mean(b)) <= the.eps),
+  certify = up(certify)
+    | same
+    | ("cliffs", under, cliffs, "cliffs")
+    | best("ks", under, ks, "ks")
+    | ("eps",    under, gap, "eps"),
 
   # decide on the spot, as rows stream in
-  flow = Skill(True, flow, "e",
-    e    = look(lambda n: n/math.e),                 # 37% rule
-    sqrt = look(lambda n: sqrt(n)),
-    sd   = below_sd,
-    first = lambda rows, y: rows[0]),
+  flow = up(flow)
+    | best("e", look(over_e))                       # 37% rule
+    | ("sqrt", look(sqrt))
+    | ("sd",   below_sd)
+    | first,
 
   # why are the bad rows bad?
-  blame = Skill(True, blame, "leaf",
-    cut = worst_cut, leaf = worst_leaf,
-    random = lambda train, y: lambda r: random.random() < .3),
+  blame = up(blame)
+    | ("cut",    worst_cut)
+    | best("leaf", worst_leaf)
+    | ("random", coin),
 
   # short, faithful explanations
-  justify = Skill(False, guess, "n/32",
-    **{"n/4": shallow(1/4), "n/8": shallow(1/8), "n/16": shallow(1/16),
-       "n/32": shallow(1/32)}),
+  justify = down(guess)
+    | ("n/4",  shallow(1/4))
+    | ("n/8",  shallow(1/8))
+    | ("n/16", shallow(1/16))
+    | best("n/32", shallow(1/32)),
 
   # find the best, labelling few
-  choose = Skill(True, choose, "bayes",
-    seek   = lambda t: seek(t),
-    bayes  = lambda t: seek(t, acquire=bayesian),
-    random = lambda t: random.sample(t.rows, the.budget)),
+  choose = up(choose)
+    | seek
+    | best(bayes)
+    | ("random", sampled),
 
   # the change that most improves a row
-  fix = Skill(True, fix, "treat4",
-    treat1 = treatk(1), treat4 = treatk(4), copy = copy_better,
-    none   = lambda t, lab, y: lambda r: r),
+  fix = up(fix)
+    | ("treat1", treatk(1))
+    | best("treat4", treatk(4))
+    | ("copy",   copy_better)
+    | ("none",   unchanged),
 
   # find the typos and the scams
-  spot = Skill(True, spot, "nb",
-    knn = far_knn, mid = far_mid, nb = unlikely,
-    random = lambda t: lambda r: random.random()),
+  spot = up(spot)
+    | ("knn",    far, 1)
+    | ("all",    far, None)
+    | best("nb", unlikely)
+    | ("random", noise),
 
   # our chooser against the field
-  race = Skill(True, race, "seek",
-    seek  = lambda t, known, rest: seek(t, rest)[0],
-    sa    = opt(sa), ls = opt(ls), de = opt(de),
-    known = lambda t, known, rest: min(known.rows, key=Y(known))))
+  race = up(race)
+    | best("seek", seek1)
+    | ("sa",    opt(sa))
+    | ("ls",    opt(ls))
+    | ("de",    opt(de))
+    | ("known", best_known))
 
 def asks(asks, repeats=5):
-  "Per ask: skill, best option, mean score over repeats (v=smaller)."
+  "asks = {skill or (skill,n): text}. Per ask: best option, mean score."
   t = data()
-  for ask,(name,s) in zip(asks, SKILLS.items()):
+  for key, ask in asks.items():
+    name = key if type(key) is str else key[0]; s = SKILLS[name]
     score = mean(s.eval(t, s.opts[s.best]) for _ in range(repeats))
     print(f"{name:8} {s.best:6} {score:6.1f}{' v'[not s.more]} {ask}")
 

@@ -6,18 +6,17 @@ cars.py : treatmint's car yard: ten asks, on 398 cars
 """
 from skills import *
 
-ASKS = [                        # one per skill, in SKILLS order
-  'From 400 cars, find unusually great buys.',
-  'Guess the fuel use before we see the sticker',
-  'Say when "better" is real, and when it is noise',
-  'Decide on the spot as cars arrive one at a time',
-  'Say why the bad cars are slow, or thirsty',
-  'Justify any verdict to a skeptical buyer',
-  'Find the best car, test-driving very few',
-  'Find the cheapest change that fixes this car',
-  'Spot a strange car: a typo, or a scam',
-  "Race our skills against the field's best",
-]
+ASKS = dict(                    # skill = its ask
+  remember = 'From 400 cars, find unusually great buys.',
+  guess    = 'Guess the fuel use before we see the sticker',
+  certify  = 'Say when "better" is real, and when it is noise',
+  flow     = 'Decide on the spot as cars arrive one at a time',
+  blame    = 'Say why the bad cars are slow, or thirsty',
+  justify  = 'Justify any verdict to a skeptical buyer',
+  choose   = 'Find the best car, test-driving very few',
+  fix      = 'Find the cheapest change that fixes this car',
+  spot     = 'Spot a strange car: a typo, or a scam',
+  race     = "Race our skills against the field's best")
 
 def test_asks():
   "Each ask: its skill, the best option, that option's score."
