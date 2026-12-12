@@ -28,17 +28,23 @@ def bayesian(lab, best, rest):
   return lambda x: likes(best,x,n,2) - likes(rest,x,n,2)
 
 def seek(tbl, rows=None, acquire=centroid):
-  "Active search: the.start labels, then acquire's picks; best first."
+  "Active search: label the.budget rows; return them, best first."
+  lab, best, rest = clone(tbl), clone(tbl), clone(tbl)
   rows = shuffle(rows or tbl.rows)
-  lab  = clone(tbl, rows[:the.start])
+  Y    = lambda r: disty(lab, r)
+  def label(row):
+    "New labels join lab and best; best's worst then fall to rest."
+    add(lab, row)
+    add(best, row)
+    if len(best.rows) > sqrt(len(lab.rows)):
+      add(rest, worst := max(best.rows, key=Y))
+      sub(best, worst)
+  for row in rows[:the.start]: label(row)
   pool = rows[the.start:][:the.pool]
-  while True:
-    lab.rows.sort(key=lambda r: disty(lab,r))
-    if len(lab.rows) >= the.budget or not pool: return lab.rows
-    n    = int(sqrt(len(lab.rows)))
-    best, rest = clone(lab, lab.rows[:n]), clone(lab, lab.rows[n:])
+  while pool and len(lab.rows) < the.budget:
     pool.sort(key=acquire(lab, best, rest))
-    add(lab, pool.pop())
+    label(pool.pop())
+  return sorted(lab.rows, key=Y)
 
 def win(tbl):
   "Score rows on the whole table: 100 = its best row, 0 = average."

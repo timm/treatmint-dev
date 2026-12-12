@@ -134,7 +134,7 @@ def mend(i: Any, v: Any) -> Any:
   match i:
     case (n,mu,m2): return (n, mu, max(0, m2)) if n > 0 else Num()
     case dict():
-      if i.get(v, 1) <= 0: del i[v]
+      if i[v] < 1: del i[v]
     case o(rows=_): i.rows.remove(v)
   return i
 
@@ -247,16 +247,21 @@ def report(each: Callable[[], Iterable[tuple[str, Rxs]]],
 
 def abcd(pairs: Iterable[tuple[Atom, Atom]]) -> dict[Atom, o]:
   "(got, want) pairs -> per class: tp fp fn tn, pd pf prec acc."
-  pairs = list(pairs); out = {}
+  n, gots, wants, hits, out = 0, {}, {}, {}, {}
   p = lambda x, y: x / (y or 1e-32)
-  for k in {v for pair in pairs for v in pair}:
-    tp = fp = fn = tn = 0
-    for got,want in pairs:
-      if want == k: tp += got == k; fn += got != k
-      else:         fp += got == k; tn += got != k
+  for got, want in pairs:
+    n += 1
+    count(gots, got)
+    count(wants, want)
+    if got == want: count(hits, got)
+  for k in gots | wants:
+    tp = hits.get(k, 0)             # guessed k, and it was k
+    fp = gots.get(k, 0) - tp        # guessed k, but it was not
+    fn = wants.get(k, 0) - tp       # it was k, but guessed otherwise
+    tn = n - tp - fp - fn           # everything else
     out[k] = o(tp=tp, fp=fp, fn=fn, tn=tn,
                pd=p(tp, tp+fn), pf=p(fp, fp+tn), prec=p(tp, tp+fp),
-               acc=p(tp+tn, tp+fp+fn+tn))
+               acc=p(tp+tn, n))
   return out
 
 def auc(pts: Iterable[tuple[float, float]]) -> float:
