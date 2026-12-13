@@ -1,7 +1,7 @@
 #!/usr/bin/env -S python3 -B
 # vim: set et ts=2 sw=2 sts=2 cc=75 :
 """
-opt.py : treatmint's optimizers that minimize an oracle: sa, ls, de
+rivals.py : optimizers ours must beat, each minimizing an oracle: sa, ls, de
 (c) 2026 Tim Menzies <timm@ieee.org>, MIT license
 
 Options:

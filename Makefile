@@ -14,7 +14,8 @@ MAKEFLAGS += --no-print-directory
 .SILENT:
 export Tmp ?= $(HOME)/tmp/treatmint
 it ?= core.py
-Py := core.py core_eg.py tree.py plan.py knn.py bayes.py opt.py \
+Py := core.py core_eg.py tree.py bayes.py nn.py optimize.py plan.py \
+      rivals.py \
       skills.py skills_eg.py cars.py dbms.py projects.py # pdf order
 
 help: ## show help

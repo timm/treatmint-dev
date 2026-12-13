@@ -196,6 +196,16 @@ def dist1(col: COL, a: Atom, b: Atom) -> float:
   b = b if b!="?" else (0 if a>.5 else 1)
   return abs(a-b)
 
+def borders(col, xs, n=None):
+  "The low edge of each bin: every (len/n)-th sorted value; n=the.bins."
+  xs = sorted(x for x in xs if x != "?") if type(col) is tuple else []
+  return xs[::max(1, len(xs)//(n or the.bins))]
+
+def bin(borders, x):
+  "Which bin x falls in, named by its low edge. Symbols are their own."
+  if x == "?" or not borders: return x
+  return borders[max(0, bisect_right(borders, x) - 1)]
+
 # -------------------------------------------------------------------
 def cliffs(xs: Nums, ys: Nums) -> float:
   "Cliff's delta, 0..1: 0 = neither list tends to be bigger. ys sorted."
@@ -281,6 +291,12 @@ def acc(t: o, rows: Rows, guess: Callable[[Row], Atom]) -> float:
   "Fraction of rows where guess(row) matches t's '!' column."
   at = t.cols.klass; return mean(guess(r) == r[at] for r in rows)
 
+def win(tbl):
+  "Score rows on the whole table: 100 = its best row, 0 = average."
+  ys = [disty(tbl,r) for r in tbl.rows]
+  lo, mu = min(ys), mean(ys)
+  return lambda r: round(100*(1 - (disty(tbl,r) - lo)/(mu - lo + 1e-32)))
+
 def csvs(fs: list[str],
          dir: str = "classify") -> Iterator[tuple[str, o]]:
   "(name, table) per moot data set in fs, each loaded when needed."
@@ -314,6 +330,15 @@ def showends(rows: Rows, cells: Callable[[Row], Iterable],
   "Print the first and last n rows, each after cells(row); '...' between."
   for r in rows[:n] + ["..."] + rows[-n:]:
     print(r) if r == "..." else print(*cells(r), *r, sep="\t")
+
+def capped(rows: Rows, n: int, key: Callable | None = None) -> Rows:
+  "Shuffled rows: the first n of them; or, with key, n per key(row)."
+  seen, out = {}, []
+  for r in shuffle(rows):
+    k = key(r) if key else 0
+    seen[k] = seen.get(k, 0) + 1
+    if seen[k] <= n: out += [r]
+  return out
 
 def halves(t: o) -> tuple[o, Rows]:
   "Shuffle rows; return (table of first half, other rows)."

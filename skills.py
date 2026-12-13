@@ -6,10 +6,11 @@ skills.py : treatmint's ten skills: queries where reading y costs a label
 """
 from core import *
 from tree import Tree, leaf, cuts, selects
-from plan import seek, centroid, bayesian, win, treat
-from knn  import knn, KERNELS
+from optimize import seek, centroid, bayesian
+from plan import treat
+from nn   import knn, KERNELS
 from bayes import likes
-from opt  import sa, ls, de, last, oracle
+from rivals import sa, ls, de, last, oracle
 from functools import partial
 
 def Y(t):
