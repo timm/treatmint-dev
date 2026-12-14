@@ -91,6 +91,7 @@ $(Tmp)/micro/settings.json: Makefile
 #bashrc: alias root='cd "$(git rev-parse --show-toplevel)"'
 #bashrc: h() { history | grep -i "$1" | tail; }        # search own history
 #bashrc: f() { grep -rniI --exclude-dir=.git "$1" .; } # find text here
+#bashrc: tm() { local o=$(mktemp); /usr/bin/time -l -o "$o" "$@"; awk '/ real /{t=$1} /peak memory/{m=$1} END{printf "%.2fs %.0fMB\n",t,m/2^20}' "$o" >&2; rm -f "$o"; } # time+RAM
 #bashrc: # editors, with our configs
 #bashrc: vi() { nvim --clean -u $Tmp/init.lua -i $Tmp/shada "$@"; }
 #bashrc: mi() { micro -config-dir $Tmp/micro "$@"; }
