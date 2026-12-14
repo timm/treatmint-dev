@@ -18,3 +18,4 @@ build/
 *.sw[a-p]
 *~
 Session.vim
+docs_ezr2.html

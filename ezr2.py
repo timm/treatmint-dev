@@ -1,5 +1,8 @@
 #!/usr/bin/env -S python3 -B
 # vim: set et ts=2 sw=2 sts=2 cc=75 :
+# ezr2 : just enough regression, classification, optimization,
+#        planning and explanation
+# (c) 2027 Tim Menzies <timm@ieee.org>, MIT license
 import sys, random, os, math
 from math import sqrt, ceil
 from bisect import bisect_left, bisect_right
