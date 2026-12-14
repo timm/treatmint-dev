@@ -1,7 +1,6 @@
 #!/usr/bin/env -S python3 -B
 # vim: set et ts=2 sw=2 sts=2 cc=75 :
-# ezr2 : just enough regression, classification, optimization,
-#        planning and explanation
+# ezr2 : just enough to regress, classify, optimize, plan, and explain
 # (c) 2027 Tim Menzies <timm@ieee.org>, MIT license
 import sys, random, os, math
 from math import sqrt, ceil
@@ -31,16 +30,19 @@ def shuffle(xs): xs = xs[:]; random.shuffle(xs); return xs
 # `Num` is a (n, mu, m2) tuple, `Sym` a dict of counts, `Tbl` rows + cols.
 # `add` updates any of them; `mid` and `div` summarize; `trainTest` and
 # `someRowsPerClass` split and cap rows.
-Num, Sym = (lambda: (0, 0, 0)), dict
+Sym = dict
+Num = lambda: (0, 0, 0)
 
 def add(i, v):
   if v == "?": return i
-  if type(i) is dict: i[v] = i.get(v, 0) + 1; return i
-  if type(i) is tuple:
-    n, mu, m2 = i; n += 1; d = v - mu; mu += d / n
-    return n, mu, m2 + d * (v - mu)
-  i.rows += [v]
-  i.cols.all = [add(c, x) for c, x in zip(i.cols.all, v)]
+  match i:
+    case dict(): i[v] = i.get(v, 0) + 1
+    case (n, mu, m2):
+      n += 1; d = v - mu; mu += d / n
+      return n, mu, m2 + d * (v - mu)
+    case o(rows=_):
+      i.rows += [v]
+      i.cols.all = [add(c, x) for c, x in zip(i.cols.all, v)]
   return i
 
 def adds(xs, i=None):
@@ -49,14 +51,18 @@ def adds(xs, i=None):
   return i
 
 def mid(i):
-  if type(i) is tuple: return i[1]
-  if type(i) is dict: return "?" if not i else max(i, key=i.get)
-  return [mid(c) for c in i.cols.all]
+  match i:
+    case (_, mu, _): return mu
+    case dict():     return "?" if not i else max(i, key=i.get)
+    case o(cols=_):  return [mid(c) for c in i.cols.all]
 
 def div(i):
-  if type(i) is tuple: return 0 if i[0] < 2 else (i[2] / (i[0] - 1)) ** .5
-  N = sum(i.values())
-  return sum(n / N * math.log2(N / n) for n in i.values() if n > 0)
+  match i:
+    case (n, _, m2): return 0 if n < 2 else (m2 / (n - 1)) ** .5
+    case dict():
+      N = sum(i.values())
+      return sum(n / N * math.log2(N / n) for n in i.values() if n > 0)
+    case o(cols=_):  return [div(c) for c in i.cols.all]
 
 def Tbl(src):
   src = iter(src); names = next(src)
@@ -243,12 +249,13 @@ def moreBestThanRest(lab, best, rest):
   return lambda x: distx(lab, x, r) - distx(lab, x, b)
 
 def acquire(tbl, rows=None, score=moreBestThanRest):
-  rows = shuffle(rows or tbl.rows)
+  rows      = shuffle(rows or tbl.rows)
   lab, pool = rows[:the.start], rows[the.start:][:the.pool]
   def ranked():
     t = clone(tbl, lab); lab.sort(key=lambda r: disty(t, r)); return t
   while pool and len(lab) < the.budget:
-    t = ranked(); n = int(sqrt(len(lab)))
+    t = ranked()
+    n = int(sqrt(len(lab)))
     pool.sort(key=score(t, clone(tbl, lab[:n]), clone(tbl, lab[n:])))
     lab += [pool.pop()]
   ranked()
