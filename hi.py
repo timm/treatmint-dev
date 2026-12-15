@@ -119,10 +119,13 @@ def paint(path):
         'column-rule:1px solid #dddddd">'
         % ("%dch" % CH if cols == "auto" else "%s %dch" % (cols, CH)))
   raws, lines = src.split("\n"), out.split("\n")
-  bg, k = "#ffffff", 0
+  bg, k = TINT, 0
+  if not banner(raws[0], lang):      # text above banner 1 is section 01
+    k = 1
+    print(head(k, "Setup", bg), end="")
   for n, (raw, line) in enumerate(zip(raws, lines), 1):
     if banner(raw, lang):
-      k += 1                 # the text above banner 1 is the white region
+      k += 1
       bg = TINT if k % 2 else "#ffffff"
       print(head(k, title(raw), bg), end="")
       continue                     # the banner line becomes that heading
