@@ -48,6 +48,12 @@ jspdf: ~/tmp/js.pdf ## pretty print all $(Js) to ~/tmp/js.pdf
 ~/tmp/js.pdf: $(Js) Makefile
 	$(call a2pdf,$(Js))
 
+Cols ?= 4
+
+docs/%.html : %.py hi.py Makefile ## one .py ==> $(Cols)-column colored html
+	mkdir -p docs; echo "html-ing $@ ... "; \
+	python3 hi.py $(Cols) $< > $@
+
 a2pdf = mkdir -p ~/tmp; echo "pdf-ing $@ ... "; \
 	a2ps -Br --quiet --landscape --chars-per-line=83 --line-numbers=1 \
 	     --borders=no --pro=color --columns=3 -M letter --file-align=sheet \

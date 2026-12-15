@@ -26,21 +26,30 @@ def csv(f):
 def mean(xs): xs = list(xs); return sum(xs) / len(xs)
 def shuffle(xs): xs = xs[:]; random.shuffle(xs); return xs
 
-# -- Data -----------------------------------------------------------------
-# `Num` is a (n, mu, m2) tuple, `Sym` a dict of counts, `Tbl` rows + cols.
-# `add` updates any of them; `mid` and `div` summarize; `trainTest` and
-# `someRowsPerClass` split and cap rows.
+# -- Columns --------------------------------------------------------------
+# `Num` is a (n, mu, m2) tuple, `Sym` a dict of countss. `welford` updates
+# `Num`s incremnetally. `entropy` report diversity in a  dictionary.
 Sym = dict
 Num = lambda: (0, 0, 0)
 
+def welford(num,v):
+  n,mu,m2=num
+  n += 1; d = v - mu; mu += d / n
+  return n, mu, m2 + d * (v - mu)
+
+def entropy(d):
+  N = sum(d.values())
+  return sum(n / N * math.log2(N / n) for n in d.values() if n > 0)
+
+# -- Data -----------------------------------------------------------------
+# `Tbl` rows + cols.  `add` updates any of them; `mid` and `div`
+#  summarize; `trainTest` and `someRowsPerClass` split and cap rows.
 def add(i, v):
   if v == "?": return i
   match i:
-    case dict(): i[v] = i.get(v, 0) + 1
-    case (n, mu, m2):
-      n += 1; d = v - mu; mu += d / n
-      return n, mu, m2 + d * (v - mu)
-    case o(rows=_):
+    case dict()      : i[v] = i.get(v, 0) + 1
+    case (n, mu, m2) : return welford(i, v)
+    case o(rows=_)   :
       i.rows += [v]
       i.cols.all = [add(c, x) for c, x in zip(i.cols.all, v)]
   return i
@@ -52,17 +61,15 @@ def adds(xs, i=None):
 
 def mid(i):
   match i:
-    case (_, mu, _): return mu
-    case dict():     return "?" if not i else max(i, key=i.get)
-    case o(cols=_):  return [mid(c) for c in i.cols.all]
+    case (_, mu, _) : return mu
+    case dict()     : return "?" if not i else max(i, key=i.get)
+    case o(cols=_)  : return [mid(c) for c in i.cols.all]
 
 def div(i):
   match i:
-    case (n, _, m2): return 0 if n < 2 else (m2 / (n - 1)) ** .5
-    case dict():
-      N = sum(i.values())
-      return sum(n / N * math.log2(N / n) for n in i.values() if n > 0)
-    case o(cols=_):  return [div(c) for c in i.cols.all]
+    case (n, _, m2) : return 0 if n < 2 else (m2 / (n - 1)) ** .5
+    case dict()     : return entropy(i)
+    case o(cols=_)  :  return [div(c) for c in i.cols.all]
 
 def Tbl(src):
   src = iter(src); names = next(src)
@@ -140,8 +147,10 @@ def yOfNearestX(tbl):
 
 # -- Binned rows ----------------------------------------------------------
 # `binned` labels each x value by its bin (16 quantiles, commonest
-# 15 symbols) and gives each column a scale; `fun4distb` is the
-# distance over those labels.
+# 15 symbols) and gives each column a scale; `distb` is `distx` over
+# those labels (`dist1b` per column).
+MISSING = -1   # bin label for "?" (all real labels are >= 0)
+
 def binned(tbl):
   n, cols = the.cuts, {at: tbl.cols.all[at] for at in tbl.cols.x}
   def labels(at, c):
@@ -149,22 +158,23 @@ def binned(tbl):
       return sorted(c, key=lambda v: (-c[v], str(v)))[:n - 1]
     return borders(c, [r[at] for r in tbl.rows], n)
   def label(c, b, v):
-    if v == "?": return -1
+    if v == "?": return MISSING
     if type(c) is dict: return b.index(v) if v in b else len(b)
     return max(0, bisect_right(b, v) - 1)
   cut = {at: labels(at, c) for at, c in cols.items()}
+  # symbol labels are ranks, so their order means nothing: scale 1 makes
+  # any mismatch hit `dist1b`'s cap of 1, i.e. 0/1 Hamming distance.
   z = {at: 1 if type(c) is dict else 1 / (n - 1) for at, c in cols.items()}
   return z, lambda r: {at: label(cols[at], b, r[at])
                        for at, b in cut.items()}
 
-def fun4distb(cols):
-  def dist(u, v):
-    d = 0
-    for at, s in cols:
-      x = abs(u[at] - v[at]) * s
-      d += 1 if x >= 1 else x * x
-    return d
-  return dist
+def dist1b(s, a, b):
+  if a == b == MISSING: return 0              # both unknown: no evidence
+  if a == MISSING or b == MISSING: return 1   # one unknown: far
+  return min(1, abs(a - b) * s)
+
+def distb(cols):
+  return lambda u, v: minkowski(dist1b(s, u[at], v[at]) for at, s in cols)
 
 # -- Index trees ----------------------------------------------------------
 # `indexTree` splits rows on distance to a random pole, at the
@@ -187,7 +197,7 @@ def indexTree(binnedRows, dist, stop, leaf):
 
 def some(z, binnedRows, stop, leaf, key=byRandom):
   def view():
-    dist = fun4distb([(at, z[at]) for at in someCols(z, key)])
+    dist = distb([(at, z[at]) for at in someCols(z, key)])
     half = random.sample(binnedRows, max(1, len(binnedRows) // 2))
     return dist, indexTree(half, dist, stop, leaf)
   views = [view() for _ in range(the.voters)]
@@ -217,7 +227,7 @@ def regress(tbl, y, rows=None):
   z, bins, binnedRows = capAndBin(tbl, y, rows or tbl.rows, the.rcap)
   w = {c: correlationRatio(binnedRows, c) + 1e-3 for c in z}
   top = max(w.values())
-  near = fun4distb([(c, z[c] * sqrt(w[c] / top)) for c in z])
+  near = distb([(c, z[c] * sqrt(w[c] / top)) for c in z])
   few = lambda its: random.sample(its, min(16, len(its)))
   ensemble = some(z, binnedRows, 16, few, byWeights(w))
   def guess(row):
