@@ -63,8 +63,9 @@ COLOR = dict(str="#a31515", com="#6a737d", fun="#795e26",
              kw="#0033b3",  num="#098658", n="#b0b0b0", key="#8250df")
 # One tint, not a cycle of them. Regions alternate tint/white, so the
 # white is what separates them; a hue per region would add no more and
-# would fight the syntax colours. Near-neutral, biased slightly cool.
-TINT = "#f1f4f8"
+# would fight the syntax colours. Warm gray-cream: opposite temperature
+# from the (cool) syntax colours, so regions read as paper, not faded ink.
+TINT = "#f3efe7"
 CH   = 80          # chars per column: 75 of source, 5 for the line number
 
 def banner(line, lang):
