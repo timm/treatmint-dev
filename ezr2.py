@@ -69,7 +69,7 @@ def div(i):
   match i:
     case (n, _, m2) : return 0 if n < 2 else (m2 / (n - 1)) ** .5
     case dict()     : return entropy(i)
-    case o(cols=_)  :  return [div(c) for c in i.cols.all]
+    case o(cols=_)  : return [div(c) for c in i.cols.all]
 
 def Tbl(src):
   src = iter(src); names = next(src)
