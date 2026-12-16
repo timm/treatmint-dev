@@ -147,3 +147,36 @@ Walk through Table 1 by what each technology addresses:
 - Space: we are probably out of room for Section 4. Budget before writing.
 - Brevity is the whole point of the "how" and "what" sections. Keep them
   shorter than the material wants to be.
+
+## notbad: state as of Dec 15 (done / not done)
+
+Done, as separate \input files so they can be moved around:
+
+- `prompts.tex` — the sixteen prompts, split by Norman's two gulfs.
+- `lst-stats.tex` — cliffs, ks, auc in Yue, with the 0.195/1.36 rule.
+- `tab-prompts.tex` — jssprimer's Table 1 (vibe-coding anti-patterns).
+- `tab-dead.tex` — 33 of the 63 technologies explored, then rejected.
+  Denominator comes from ablate.tex: 30 kept + 33 rejected.
+- `fig-cls.tex` + `tab-cls-data.tex` — Figure 2a standalone, with the
+  classification corpus tabled above it. Numbers computed from the csv
+  headers in ~/gits/moot/classify, not copied.
+- 21 bibitems for MOOT and the 20 venue papers, pulled from the MOOT
+  paper's own bibliography (arXiv 2511.16882).
+
+Not done:
+
+- The regression and optimization figures, same pattern as fig-cls.
+  The optimize one can carry real per-group citations: the MOOT README's
+  "Cited By" column covers exactly that corpus.
+- The nine venue columns in tab-cls-data.tex are EMPTY. The 20 papers we
+  have are all configuration-tuning work citing MOOT's *optimize* sets.
+  Attaching them to defects or smells rows would misattribute them. Need
+  the provenance for defects / issues / smells / static warnings.
+- Figs 4-7 of main.tex still to be dropped (the per-group versions; the
+  SE/non-SE split now lives inside each panel).
+- jssprimer captions still say "ordered by balsa(30)" when the axes say
+  1nn(30), and the "1,004x, 118x, 82x" figures predate 1nn(1).
+- Two unfinished cells carried over in tab-prompts.tex: "XXX example"
+  and "XXX outcome".
+- Every bibitem written from recall or extraction needs checking before
+  submission. See noai.md: fake citations are the worst marker.
